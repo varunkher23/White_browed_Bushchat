@@ -1,0 +1,6 @@
+"season","model","parameter_group","parameter","rhat","converged_rhat"
+"pooled","null","beta","(Intercept)",1.00120814574845,TRUE
+"pooled","null","alpha","(Intercept)",1.00075052870895,TRUE
+"pooled","stratum2","beta","(Intercept)",1.00184759832212,TRUE
+"pooled","stratum2","beta","stratum2Grassland",1.00249746469973,TRUE
+"pooled","stratum2","alpha","(Intercept)",1.00528885597065,TRUE

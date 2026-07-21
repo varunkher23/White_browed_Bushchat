@@ -1,0 +1,546 @@
+# =============================================================================
+# 02_density_yearwise.R — distance-sampling density + encounter rate
+# =============================================================================
+# STEP 1 (detection): fit competing half-normal detection functions on the
+#   POOLED detections (all winters together) with covariate combinations of
+#   year and Grassland/Agri, and pick the most parsimonious by AIC. In practice
+#   the null wins, giving one shared ESW (~46.7 m) used everywhere.
+# STEP 2 (density/ER): for each winter (+ pooled), compute encounter rate and
+#   density, split by Grassland vs Agri. The ER GLM competing set is reduced to
+#   null vs stratum2 to match the occupancy/persistence design.
+#
+# Density formula (line transects): D = n / (2 * L * ESW)
+#   n = individuals, L = transect length (km), ESW = effective strip half-width
+#   (km) = truncation * average detection probability. Winter 2023-24 is always
+#   included (it is the habitat-plot season and must not be dropped).
+# =============================================================================
+
+suppressPackageStartupMessages({
+  library(dplyr)
+  library(Distance)
+})
+
+source("Cursor_repo/config.R")
+ensure_dirs()
+
+wbb_det <- readRDS(file.path(INTERMEDIATE_DIR, "wbb_detections.rds"))
+er_table <- read.csv(file.path(INTERMEDIATE_DIR, "segment_ER.csv"), stringsAsFactors = FALSE)
+
+# Detection-function candidates: does detectability vary by year and/or stratum?
+ds_formulas <- list(
+  null = ~ 1,
+  year = ~ year,
+  stratum2 = ~ stratum2,
+  year_stratum2 = ~ year + stratum2
+)
+
+# Parsimony rank (n parameters); used to break ΔAIC ≤ 2 ties toward simpler models.
+ds_complexity <- c(null = 0, year = 1, stratum2 = 1, year_stratum2 = 2)
+
+# Same idea for the encounter-rate GLM (only null vs stratum2 competing here).
+er_complexity <- c(null = 0, stratum2 = 1)
+
+# Select the detection model: lowest AIC, but within Δ2 prefer the simpler one.
+aic_select_ds <- function(tab) {
+  tab <- tab %>% filter(!is.na(AIC), converged) %>% arrange(AIC)
+  if (nrow(tab) == 0) return(tab)
+  tab$delta_AIC <- tab$AIC - min(tab$AIC)
+  cand <- tab %>% filter(delta_AIC <= 2)
+  cand$complexity <- ds_complexity[cand$model]
+  best <- cand %>% arrange(complexity, AIC) %>% slice(1)
+  tab$selected <- tab$model == best$model
+  tab
+}
+
+# Same selection rule but on AICc (small-sample corrected) for the ER GLMs.
+aicc_select <- function(tab) {
+  tab <- tab %>% filter(!is.na(AICc), converged) %>% arrange(AICc)
+  if (nrow(tab) == 0) return(tab)
+  tab$delta_AICc <- tab$AICc - min(tab$AICc)
+  cand <- tab %>% filter(delta_AICc <= 2)
+  cand$complexity <- er_complexity[cand$model]
+  best <- cand %>% arrange(complexity, AICc) %>% slice(1)
+  tab$selected <- tab$model == best$model
+  tab
+}
+
+# Clean the detection records for Distance::ds: right-truncate, coerce types,
+# and attach year / stratum2 factors used as detection-function covariates.
+prepare_ds_data <- function(det) {
+  out <- det %>%
+    ungroup() %>%
+    filter(!is.na(distance), distance >= 0, distance <= DISTANCE_TRUNC_M) %>%
+    as.data.frame()
+  out$object <- seq_len(nrow(out))
+  out$distance <- as.numeric(out$distance)
+  out$size <- as.numeric(out$size)
+  out$Effort <- as.numeric(out$Effort)
+  out$year <- factor(as.character(out$Survey_Season), levels = WINTER_SEASONS)
+  out$stratum2 <- factor(out$stratum2, levels = c("Grassland", "Agri"))
+  keep <- c(
+    "distance", "object", "size", "Effort", "Sample.Label",
+    "Region.Label", "Area", "year", "stratum2", "Survey_Season"
+  )
+  keep <- intersect(keep, names(out))
+  out[, keep, drop = FALSE]
+}
+
+# Pull AIC out of a ds fit (summary path first, AIC() as fallback).
+extract_aic <- function(fit) {
+  tryCatch(as.numeric(summary(fit)$ds$aic), error = function(e) {
+    tryCatch(AIC(fit)$AIC, error = function(e2) NA_real_)
+  })
+}
+
+# Overall detectability: average.p is the mean detection prob within the strip;
+# ESW (km) = average.p * truncation, i.e. the effective half-width the survey
+# behaves like under perfect detection.
+overall_esw <- function(fit) {
+  sm <- summary(fit)
+  avg_p <- tryCatch(as.numeric(sm$ds$average.p), error = function(e) NA_real_)
+  list(
+    average_p = avg_p,
+    esw_km = avg_p * DISTANCE_TRUNC_M / 1000
+  )
+}
+
+# Predict average.p / ESW for specific covariate combinations (year, stratum).
+# Uses Distance's predict.dsmodel, which requires a `distance` column in newdata;
+# esw = FALSE returns detection probability, esw = TRUE returns strip width (m).
+# Only used when the selected DF actually has covariates (null model skips this).
+predict_df <- function(fit, newdata) {
+  nd <- as.data.frame(newdata)
+  if (!"distance" %in% names(nd)) nd$distance <- 0
+  pred_p <- tryCatch(
+    predict(fit, newdata = nd, compute = TRUE, esw = FALSE),
+    error = function(e) NULL
+  )
+  pred_esw <- tryCatch(
+    predict(fit, newdata = nd, compute = TRUE, esw = TRUE),
+    error = function(e) NULL
+  )
+  if (is.null(pred_p) || is.null(pred_esw)) return(NULL)
+  list(
+    average_p = as.numeric(pred_p$fitted),
+    esw_km = as.numeric(pred_esw$fitted) / 1000
+  )
+}
+
+# Resolve the ESW to use for each winter given the selected detection model.
+# - null: the single overall ESW for every year.
+# - year / stratum2 / year+stratum2: predict per level and, where stratum enters,
+#   effort-weight the per-stratum ESWs by that year's km walked in each stratum.
+esw_by_year <- function(fit, model_name, er_table) {
+  ov <- overall_esw(fit)
+  years <- WINTER_SEASONS
+  rows <- list()
+
+  for (yr in years) {
+    er_y <- er_table %>% filter(Survey_Season == yr)
+    if (nrow(er_y) == 0) next
+
+    p <- ov$average_p
+    esw <- ov$esw_km
+
+    if (model_name == "null") {
+      # overall
+    } else if (model_name == "year") {
+      nd <- data.frame(year = factor(yr, levels = WINTER_SEASONS))
+      pr <- predict_df(fit, nd)
+      if (!is.null(pr)) {
+        p <- pr$average_p[1]
+        esw <- pr$esw_km[1]
+      }
+    } else if (model_name == "stratum2") {
+      st <- er_y %>%
+        group_by(stratum2) %>%
+        summarise(effort_km = sum(effort_km), .groups = "drop")
+      st$stratum2 <- factor(as.character(st$stratum2), levels = c("Grassland", "Agri"))
+      pr <- predict_df(fit, data.frame(stratum2 = st$stratum2))
+      if (!is.null(pr) && sum(st$effort_km) > 0) {
+        w <- st$effort_km / sum(st$effort_km)
+        p <- sum(pr$average_p * w)
+        esw <- sum(pr$esw_km * w)
+      }
+    } else if (model_name == "year_stratum2") {
+      st <- er_y %>%
+        group_by(stratum2) %>%
+        summarise(effort_km = sum(effort_km), .groups = "drop")
+      st$stratum2 <- factor(as.character(st$stratum2), levels = c("Grassland", "Agri"))
+      nd <- data.frame(
+        year = factor(yr, levels = WINTER_SEASONS),
+        stratum2 = st$stratum2
+      )
+      pr <- predict_df(fit, nd)
+      if (!is.null(pr) && sum(st$effort_km) > 0) {
+        w <- st$effort_km / sum(st$effort_km)
+        p <- sum(pr$average_p * w)
+        esw <- sum(pr$esw_km * w)
+      }
+    }
+
+    rows[[yr]] <- data.frame(
+      season = yr,
+      detection_model = model_name,
+      average_p = as.numeric(p),
+      esw_km = as.numeric(esw),
+      stringsAsFactors = FALSE
+    )
+  }
+  bind_rows(rows)
+}
+
+# ---- 1) Competing detection functions on pooled detections ------------------
+# Fit each candidate half-normal DF on ALL winters' detections at once, so the
+# shape is estimated from the full sample and shared across years.
+
+message("Fitting competing detection functions (year × grassland/agri)...")
+det_pooled <- prepare_ds_data(wbb_det)
+n_wbb_pooled <- sum(det_pooled$size, na.rm = TRUE)
+
+ds_rows <- list()
+ds_fits <- list()
+for (nm in names(ds_formulas)) {
+  message("  ds: ", nm)
+  fit <- tryCatch(
+    ds(
+      data = det_pooled,
+      transect = "line",
+      key = "hn",
+      truncation = DISTANCE_TRUNC_M,
+      formula = ds_formulas[[nm]],
+      quiet = TRUE
+    ),
+    error = function(e) {
+      message("ds failed ", nm, ": ", conditionMessage(e))
+      NULL
+    }
+  )
+  ds_fits[[nm]] <- fit
+  ds_rows[[nm]] <- data.frame(
+    model = nm,
+    formula = paste(deparse(ds_formulas[[nm]]), collapse = ""),
+    n_params = ds_complexity[[nm]] + 1L, # rough; null has 1 scale param
+    n_wbb = n_wbb_pooled,
+    converged = !is.null(fit),
+    AIC = if (is.null(fit)) NA_real_ else extract_aic(fit),
+    stringsAsFactors = FALSE
+  )
+}
+ds_tab <- bind_rows(ds_rows) %>% aic_select_ds()
+write.csv(ds_tab, file.path(OUTPUT_DIR, "02_ds_model_compare_pooled_detection.csv"),
+          row.names = FALSE)
+
+best_ds <- ds_tab$model[ds_tab$selected][1]
+if (is.na(best_ds) || !length(best_ds)) {
+  best_ds <- ds_tab$model[ds_tab$converged][1]
+}
+if (is.na(best_ds)) stop("No detection function converged.")
+
+best_fit <- ds_fits[[best_ds]]
+ov <- overall_esw(best_fit)
+esw_year <- esw_by_year(best_fit, best_ds, er_table)
+
+# CV of the detection probability (P_a) from the fitted detection function.
+# This is the mrds delta-method SE of average.p; with the shared null model it
+# is a single constant folded into every density CI (see er_density_stats).
+p_sm <- tryCatch(summary(best_fit)$ds, error = function(e) NULL)
+p_cv_det <- tryCatch(p_sm$average.p.se / p_sm$average.p, error = function(e) NA_real_)
+if (!is.finite(p_cv_det)) p_cv_det <- 0
+message("Detection probability CV(P_a) = ", round(p_cv_det, 4))
+
+message(
+  "Selected detection model: ", best_ds,
+  " | overall average.p=", round(ov$average_p, 4),
+  " | overall ESW(km)=", round(ov$esw_km, 4)
+)
+print(esw_year)
+
+write.csv(esw_year, file.path(OUTPUT_DIR, "02_ds_esw_by_year.csv"), row.names = FALSE)
+write.csv(
+  data.frame(
+    detection_model = best_ds,
+    n_wbb_pooled = n_wbb_pooled,
+    truncation_m = DISTANCE_TRUNC_M,
+    overall_average_p = ov$average_p,
+    overall_esw_km = ov$esw_km,
+    stringsAsFactors = FALSE
+  ),
+  file.path(OUTPUT_DIR, "02_ds_pooled_esw.csv"),
+  row.names = FALSE
+)
+saveRDS(best_fit, file.path(INTERMEDIATE_DIR, "02_best_ds_pooled.rds"))
+
+# ---- 2) Year-wise ER + density using year-specific ESW ----------------------
+
+# Competing ER models for one season: Poisson GLM of WBB count with a log-effort
+# offset (so the linear predictor models rate per km). null vs stratum2 only.
+fit_er_season <- function(season_label, er) {
+  message("ER: ", season_label)
+  n_wbb <- sum(er$n_wbb)
+  formulas <- list(
+    null = n_wbb ~ 1,
+    stratum2 = n_wbb ~ stratum2
+  )
+  er$stratum2 <- factor(er$stratum2, levels = c("Grassland", "Agri"))
+
+  rows <- list()
+  for (nm in names(formulas)) {
+    fit <- tryCatch(
+      glm(formulas[[nm]], family = poisson(link = "log"),
+          offset = log(er$effort_km), data = er),
+      error = function(e) NULL
+    )
+    aic <- if (is.null(fit)) NA_real_ else AIC(fit)
+    aicc <- if (is.null(fit)) {
+      NA_real_
+    } else {
+      k <- length(coef(fit))
+      n <- nrow(er)
+      AIC(fit) + (2 * k * (k + 1)) / max(n - k - 1, 1)
+    }
+    rows[[nm]] <- data.frame(
+      season = season_label,
+      model = nm,
+      n_wbb = n_wbb,
+      converged = !is.null(fit),
+      AIC = aic,
+      AICc = aicc,
+      stringsAsFactors = FALSE
+    )
+  }
+  bind_rows(rows) %>% aicc_select()
+}
+
+# Design-based 95% CIs for encounter rate and density, treating each segment
+# (one row per segment-season here) as a replicate line transect.
+#
+# Encounter rate: variance from the Fewster et al. (2009) estimator R2,
+#   var(n/L) = k/(k-1) * sum((n_i - ER*l_i)^2) / L^2,  CV(ER) = sqrt(var)/ER.
+# With 0 detections or a single segment we fall back to an exact Poisson
+# interval on the total count (and CV(ER) ~ 1/sqrt(n) for the delta-method).
+#
+# Density: the delta method combines encounter-rate and detection uncertainty
+# (Distance package, Buckland et al. 2015 sec. 6.2.1):
+#   CV(D)^2 = CV(n/L)^2 + CV(P_a)^2
+# where P_a is the average detection probability. Both ER and D CIs are
+# log-normal so bounds stay positive. p_cv is CV(P_a) from the fitted DF.
+er_density_stats <- function(n_vec, l_vec, esw_km, p_cv = 0) {
+  n_vec <- as.numeric(n_vec)
+  l_vec <- as.numeric(l_vec)
+  L <- sum(l_vec, na.rm = TRUE)
+  n <- sum(n_vec, na.rm = TRUE)
+  k <- length(n_vec)
+  if (!is.finite(p_cv)) p_cv <- 0
+  esw_ok <- is.finite(esw_km) && esw_km > 0
+  out <- list(ER = NA_real_, ER_lcl = NA_real_, ER_ucl = NA_real_,
+              cv_er = NA_real_, cv_det = p_cv, cv_density = NA_real_,
+              D = NA_real_, D_lcl = NA_real_, D_ucl = NA_real_, k = k)
+  if (L <= 0) return(out)
+  ER <- n / L
+  out$ER <- ER
+  out$D <- if (esw_ok) ER / (2 * esw_km) else NA_real_
+
+  cv_er <- NA_real_
+  if (n > 0 && k > 1) {
+    var_er <- (k / (k - 1)) * sum((n_vec - ER * l_vec)^2) / (L^2)
+    cv_er <- if (ER > 0) sqrt(var_er) / ER else 0
+    if (is.finite(cv_er) && cv_er > 0) {
+      cfac <- exp(1.96 * sqrt(log(1 + cv_er^2)))
+      out$ER_lcl <- ER / cfac
+      out$ER_ucl <- ER * cfac
+    } else {
+      out$ER_lcl <- ER
+      out$ER_ucl <- ER
+    }
+  } else {
+    # exact Poisson interval on the total count (handles n = 0 and k = 1);
+    # Poisson count CV ~ 1/sqrt(n) feeds the density delta-method below.
+    out$ER_lcl <- (if (n > 0) qgamma(0.025, n) else 0) / L
+    out$ER_ucl <- qgamma(0.975, n + 1) / L
+    cv_er <- if (n > 0) 1 / sqrt(n) else NA_real_
+  }
+  out$cv_er <- cv_er
+
+  if (esw_ok) {
+    if (n > 0 && is.finite(cv_er)) {
+      cv_d <- sqrt(cv_er^2 + p_cv^2)
+      out$cv_density <- cv_d
+      dfac <- exp(1.96 * sqrt(log(1 + cv_d^2)))
+      out$D_lcl <- out$D / dfac
+      out$D_ucl <- out$D * dfac
+    } else {
+      # n = 0: point density is 0; give a Poisson-based upper bound only.
+      out$cv_density <- NA_real_
+      out$D_lcl <- 0
+      out$D_ucl <- out$ER_ucl / (2 * esw_km)
+    }
+  }
+  out
+}
+
+# Aggregate a season's counts + effort into an encounter rate and a density.
+# ER = n/L (birds per km walked); D = n / (2 L ESW) (birds per km^2).
+year_density <- function(season_label, er, esw_km, average_p) {
+  st <- er_density_stats(er$n_wbb, er$effort_km, esw_km, p_cv = p_cv_det)
+  data.frame(
+    season = season_label,
+    detection_model = best_ds,
+    average_p = average_p,
+    esw_km = esw_km,
+    n_wbb = sum(er$n_wbb, na.rm = TRUE),
+    effort_km = sum(er$effort_km, na.rm = TRUE),
+    ER = st$ER,
+    ER_lcl = st$ER_lcl,
+    ER_ucl = st$ER_ucl,
+    cv_er = st$cv_er,
+    cv_det = st$cv_det,
+    cv_density = st$cv_density,
+    density_per_km2 = st$D,
+    density_lcl = st$D_lcl,
+    density_ucl = st$D_ucl,
+    stringsAsFactors = FALSE
+  )
+}
+
+# Headline table: split a season's density/ER by Grassland vs Agri, using the
+# shared pooled ESW. Per stratum we treat the segments as replicate transects,
+# so ER/density carry design-based 95% CIs (see er_density_stats above).
+stratum_density <- function(season_label, er, esw_km) {
+  er$stratum2 <- factor(er$stratum2, levels = c("Grassland", "Agri"))
+  strata <- levels(er$stratum2)[levels(er$stratum2) %in% unique(as.character(er$stratum2))]
+  rows <- lapply(strata, function(st) {
+    sub <- er[as.character(er$stratum2) == st, , drop = FALSE]
+    s <- er_density_stats(sub$n_wbb, sub$effort_km, esw_km, p_cv = p_cv_det)
+    data.frame(
+      season = season_label,
+      stratum2 = st,
+      n_wbb = sum(sub$n_wbb, na.rm = TRUE),
+      effort_km = sum(sub$effort_km, na.rm = TRUE),
+      esw_km = esw_km,
+      ER = s$ER, ER_lcl = s$ER_lcl, ER_ucl = s$ER_ucl,
+      cv_er = s$cv_er, cv_det = s$cv_det, cv_density = s$cv_density,
+      density_per_km2 = s$D, density_lcl = s$D_lcl, density_ucl = s$D_ucl,
+      stringsAsFactors = FALSE
+    )
+  })
+  do.call(rbind, rows)
+}
+
+summaries <- c(
+  "# Density + encounter rate",
+  "",
+  "Detection function: competing models on **pooled** detections (all winters combined) —",
+  "combinations of **year** and **Grassland vs Agri**; most parsimonious selected",
+  "(AIC; within 2 prefer simpler). ER competing set is **null vs stratum2** only.",
+  "Headline result is **Grassland vs Agri density, per winter + pooled**, using the",
+  "shared pooled ESW. Winter 2023-2024 is not skipped.",
+  "",
+  paste0("- Selected detection model: **", best_ds, "**"),
+  paste0("- Pooled WBB individuals (distances): ", n_wbb_pooled),
+  paste0("- Overall average.p = ", round(ov$average_p, 4),
+         "; overall ESW = ", round(ov$esw_km, 4), " km"),
+  paste0("- Detection probability CV(P_a) = ", round(p_cv_det, 4),
+         " (from the fitted detection function)"),
+  "",
+  "Density 95% CIs use the delta method combining encounter-rate and detection",
+  "uncertainty: CV(D)^2 = CV(n/L)^2 + CV(P_a)^2 (Buckland et al. 2015, sec. 6.2.1),",
+  "with log-normal bounds. Encounter-rate variance is the Fewster et al. (2009) R2",
+  "estimator across segments.",
+  ""
+)
+
+all_er <- list()
+all_dens <- list()
+all_gvsa <- list()
+
+for (s in WINTER_SEASONS) {
+  er <- er_table %>% filter(Survey_Season == s)
+  er_res <- fit_er_season(s, er)
+
+  esw_s <- esw_year %>% filter(season == s)
+  if (nrow(esw_s) == 0) {
+    esw_km_s <- ov$esw_km
+    p_s <- ov$average_p
+  } else {
+    esw_km_s <- esw_s$esw_km[1]
+    p_s <- esw_s$average_p[1]
+  }
+
+  dens <- year_density(s, er, esw_km_s, p_s)
+  gvsa <- stratum_density(s, er, esw_km_s)
+  all_er[[s]] <- er_res
+  all_dens[[s]] <- dens
+  all_gvsa[[s]] <- gvsa
+
+  write.csv(er_res, file.path(OUTPUT_DIR, paste0("02_er_model_compare_", s, ".csv")),
+            row.names = FALSE)
+  write.csv(dens, file.path(OUTPUT_DIR, paste0("02_density_", s, ".csv")), row.names = FALSE)
+  write.csv(gvsa, file.path(OUTPUT_DIR, paste0("02_density_grassland_agri_", s, ".csv")), row.names = FALSE)
+
+  summaries <- c(
+    summaries,
+    paste0("## ", s),
+    paste0("- All strata: WBB individuals: ", dens$n_wbb[1], "; effort: ",
+           round(dens$effort_km[1], 2), " km; ER: ", round(dens$ER[1], 4),
+           " /km; Density: ", round(dens$density_per_km2[1], 4), " /km2")
+  )
+  for (i in seq_len(nrow(gvsa))) {
+    summaries <- c(
+      summaries,
+      sprintf("- %s: n=%d, effort=%.2f km, ER=%.4f /km, Density=%.4f /km2",
+              gvsa$stratum2[i], gvsa$n_wbb[i], gvsa$effort_km[i], gvsa$ER[i], gvsa$density_per_km2[i])
+    )
+  }
+  summaries <- c(
+    summaries,
+    paste0("- Best ER model (null vs stratum2): **", er_res$model[er_res$selected][1], "**"),
+    ""
+  )
+}
+
+# Pooled reference: sum each primary-design segment across all winters, then
+# apply overall ESW. Supplemental 2023-24 sites contribute detections to the
+# shared detection function above, but their counts/effort are year-wise only.
+er_p <- er_table %>%
+  filter(!is_yearwise_only_site(analysis_site)) %>%
+  group_by(Transect_Name_2, analysis_site, stratum2, stratum_prot, landcover3) %>%
+  summarise(n_wbb = sum(n_wbb), effort_km = sum(effort_km), .groups = "drop") %>%
+  mutate(ER = n_wbb / effort_km, PA = as.integer(n_wbb > 0))
+er_res_p <- fit_er_season("pooled", er_p)
+dens_p <- year_density("pooled", er_p, ov$esw_km, ov$average_p)
+gvsa_p <- stratum_density("pooled", er_p, ov$esw_km)
+all_er[["pooled"]] <- er_res_p
+all_dens[["pooled"]] <- dens_p
+all_gvsa[["pooled"]] <- gvsa_p
+write.csv(er_res_p, file.path(OUTPUT_DIR, "02_er_model_compare_pooled.csv"), row.names = FALSE)
+write.csv(dens_p, file.path(OUTPUT_DIR, "02_density_pooled.csv"), row.names = FALSE)
+write.csv(gvsa_p, file.path(OUTPUT_DIR, "02_density_grassland_agri_pooled.csv"), row.names = FALSE)
+
+summaries <- c(
+  summaries,
+  "## pooled (overall ESW)",
+  paste0("- All strata: WBB individuals: ", dens_p$n_wbb[1], "; effort: ",
+         round(dens_p$effort_km[1], 2), " km; ER: ", round(dens_p$ER[1], 4),
+         " /km; Density: ", round(dens_p$density_per_km2[1], 4), " /km2")
+)
+for (i in seq_len(nrow(gvsa_p))) {
+  summaries <- c(
+    summaries,
+    sprintf("- %s: n=%d, effort=%.2f km, ER=%.4f /km, Density=%.4f /km2",
+            gvsa_p$stratum2[i], gvsa_p$n_wbb[i], gvsa_p$effort_km[i], gvsa_p$ER[i], gvsa_p$density_per_km2[i])
+  )
+}
+summaries <- c(
+  summaries,
+  paste0("- Best ER model (null vs stratum2): **", er_res_p$model[er_res_p$selected][1], "**"),
+  "",
+  "Detection model comparison: `02_ds_model_compare_pooled_detection.csv`; year ESW: `02_ds_esw_by_year.csv`.",
+  "Grassland-vs-Agri density per year: `02_density_grassland_agri_<season>.csv` / `02_density_grassland_agri_all.csv`."
+)
+
+write.csv(bind_rows(all_er), file.path(OUTPUT_DIR, "02_er_model_compare_all.csv"), row.names = FALSE)
+write.csv(bind_rows(all_dens), file.path(OUTPUT_DIR, "02_density_all_years.csv"), row.names = FALSE)
+write.csv(bind_rows(all_gvsa), file.path(OUTPUT_DIR, "02_density_grassland_agri_all.csv"), row.names = FALSE)
+writeLines(summaries, file.path(OUTPUT_DIR, "02_density_summary.md"))
+message("Density done.")

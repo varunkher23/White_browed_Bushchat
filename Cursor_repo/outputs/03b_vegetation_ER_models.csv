@@ -1,0 +1,5 @@
+"response","model","formula","n_terms","converged","AICc","delta_AICc","selected"
+"ER","grass_cover_frac","n_wbb ~ grass_cover_frac",1,TRUE,61.2333149715396,0,FALSE
+"ER","PC1","n_wbb ~ PC1",1,TRUE,62.2819937909299,1.04867881939025,FALSE
+"ER","null","n_wbb ~ 1",0,TRUE,63.1254652822701,1.89215031073051,TRUE
+"ER","PC1_PC2","n_wbb ~ PC1 + PC2",2,TRUE,63.5771972450482,2.34388227350865,FALSE

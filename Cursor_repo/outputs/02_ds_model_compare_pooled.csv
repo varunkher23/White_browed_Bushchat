@@ -1,0 +1,5 @@
+"season","model","n_wbb","sparse","converged","AIC","delta_AIC","selected"
+"pooled","null",70,FALSE,TRUE,545.48320280442,0,TRUE
+"pooled","stratum2",70,FALSE,TRUE,547.134712249597,1.65150944517723,FALSE
+"pooled","landcover3",70,FALSE,TRUE,547.639881720045,2.15667891562566,FALSE
+"pooled","stratum_prot",70,FALSE,TRUE,548.828900208548,3.3456974041278,FALSE

@@ -1,0 +1,8 @@
+"response","model","formula","n_terms","converged","AICc","delta_AICc","selected"
+"PA","disturb_field_stratum2","PA ~ disturb_present + field_stratum2",2,TRUE,43.4840896629539,0,TRUE
+"PA","disturb_present","PA ~ disturb_present",1,TRUE,46.4703972715705,2.98630760861659,FALSE
+"PA","field_stratum2","PA ~ field_stratum2",1,TRUE,47.4443523561576,3.96026269320377,FALSE
+"PA","understory_cover","PA ~ understory_cover",1,TRUE,47.9075632901759,4.42347362722203,FALSE
+"PA","tree_foliar_vol","PA ~ tree_foliar_vol",1,TRUE,48.5423301155949,5.05824045264102,FALSE
+"PA","shrub_volume","PA ~ shrub_volume",1,TRUE,49.85525437407,6.37116471111615,FALSE
+"PA","null","PA ~ 1",0,TRUE,50.8144720572262,7.33038239427228,FALSE

@@ -1,0 +1,3 @@
+"season","model","fit_succeeded","converged","max_rhat","n_rhat_over_1.1","ppc_ft_bayes_p","ppc_ft_obs_mean","ppc_ft_rep_mean","WAIC","n_sites","n_visits_max","delta_WAIC","selected"
+"Winter_2024-2025","null",TRUE,TRUE,1.00641246769562,0,0.597555555555556,4.6513207422038,5.00719776256501,68.0685221297884,19,8,0,TRUE
+"Winter_2024-2025","stratum2",TRUE,TRUE,1.00279291766675,0,0.538222222222222,5.20119676734093,5.32052449799071,68.6541435712419,19,8,0.585621441453569,FALSE

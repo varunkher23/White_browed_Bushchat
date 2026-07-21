@@ -1,0 +1,5 @@
+"model","formula","n_params","n_wbb","converged","AIC","delta_AIC","selected"
+"null","~1",1,75,TRUE,589.172849094855,0,TRUE
+"stratum2","~stratum2",2,75,TRUE,591.03060633324,1.85775723838458,FALSE
+"year","~year",2,75,TRUE,591.881389398931,2.70854030407554,FALSE
+"year_stratum2","~year + stratum2",3,75,TRUE,593.44532143955,4.27247234469451,FALSE

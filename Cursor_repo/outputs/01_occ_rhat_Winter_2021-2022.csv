@@ -1,0 +1,6 @@
+"season","model","parameter_group","parameter","rhat","converged_rhat"
+"Winter_2021-2022","null","beta","(Intercept)",1.01167697982957,TRUE
+"Winter_2021-2022","null","alpha","(Intercept)",1.0000805841711,TRUE
+"Winter_2021-2022","stratum2","beta","(Intercept)",1.00414562153165,TRUE
+"Winter_2021-2022","stratum2","beta","stratum2Grassland",1.00671665920711,TRUE
+"Winter_2021-2022","stratum2","alpha","(Intercept)",1.00244383891395,TRUE
