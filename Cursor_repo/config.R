@@ -120,9 +120,10 @@ MIX_COVARS <- data.frame(
 # (they feed the Mix sites); the rest of that parent grid is dropped.
 ALLOWED_118_SEGS <- c("JSM331_118_2", "JSM331_118_3")
 
-# Additional grids included only in the specified year-wise occupancy and
-# density analyses. They remain outside pooled occupancy/density, persistence,
-# and the primary stratified design. All four are manually classified as Agri.
+# Additional grids included in year-wise occupancy/density for the listed
+# seasons and also in pooled occupancy/density. They remain outside the
+# multi-season persistence analysis and the primary stratified design used to
+# define "adaptive" segments in habitat association. All four are Agri.
 YEARWISE_ONLY_SITES <- list(
   "Winter_2023-2024" = c("JSM47_8", "JSM47_20", "JSM47_22", "JSM47_33")
 )
@@ -167,8 +168,8 @@ assign_analysis_site <- function(transect_name_2) {
 }
 
 # TRUE if a segment belongs to the primary stratified design. This deliberately
-# excludes YEARWISE_ONLY_SITES so pooled/dynamic analyses can retain the original
-# sampling frame and 03 can still identify adaptive-cluster segments.
+# excludes YEARWISE_ONLY_SITES so habitat association can still treat those
+# grids as adaptive-cluster segments outside the original sampling frame.
 keep_primary_segment <- function(transect_name_2) {
   seg <- as.character(transect_name_2)
   parent <- parent_from_segment(seg)

@@ -1,6 +1,6 @@
 "season","model","parameter_group","parameter","rhat","converged_rhat"
-"Winter_2023-2024","null","beta","(Intercept)",1.0278286605064,TRUE
-"Winter_2023-2024","null","alpha","(Intercept)",1.02186351129964,TRUE
-"Winter_2023-2024","stratum2","beta","(Intercept)",1.00102773523003,TRUE
-"Winter_2023-2024","stratum2","beta","stratum2Grassland",1.00865518233429,TRUE
-"Winter_2023-2024","stratum2","alpha","(Intercept)",0.999743287982191,TRUE
+"Winter_2023-2024","null","beta","(Intercept)",1.01108472692033,TRUE
+"Winter_2023-2024","null","alpha","(Intercept)",1.01069563182509,TRUE
+"Winter_2023-2024","stratum2","beta","(Intercept)",1.02638245906923,TRUE
+"Winter_2023-2024","stratum2","beta","stratum2Grassland",1.00365169801501,TRUE
+"Winter_2023-2024","stratum2","alpha","(Intercept)",1.02848915622209,TRUE

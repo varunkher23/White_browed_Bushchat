@@ -61,10 +61,43 @@ stratum2) is AICc-ranked only and does not alter the design-based ER/density val
 - Best ER model (null vs stratum2): **null**
 
 ## pooled (overall ESW)
-- All strata: WBB individuals: 72; effort: 315.81 km; ER: 0.228 /km; Density: 2.4269 /km2
+- All strata: WBB individuals: 77; effort: 327.31 km; ER: 0.2353 /km; Density: 2.5043 /km2
 - Grassland: n=61, effort=197.13 km, ER=0.3094 /km, Density=3.2940 /km2
-- Agri: n=11, effort=118.68 km, ER=0.0927 /km, Density=0.9867 /km2
+- Agri: n=16, effort=130.18 km, ER=0.1229 /km, Density=1.3084 /km2
 - Best ER model (null vs stratum2): **stratum2**
+
+## Pooled ER GLMM (year as random intercept)
+- Competing set: null vs stratum2, each with `(1|year)`; OLRE variants added when overdispersion is a concern.
+- AICc-best GLMM: **stratum2_olre**
+- Pearson φ̂ (stratum2 Poisson GLMM): 1.444
+- Pearson φ̂ (stratum2 + OLRE): 0.215
+- Grassland:Agri rate ratio (from stratum2_olre) = 2.311 (95% CI 1.095–4.875); z=2.20, p=0.02784
+- Year RE SD = 0.0000 (n_years = 4; weakly identified)
+
+## Spatial autocorrelation (Moran's I on ER, k=4 nearest, segment centroids)
+Raw ER and Pearson residuals from Poisson `n_wbb ~ stratum2 + offset(log(effort))`.
+
+### Winter_2021-2022
+- ER_raw: I=0.037 (expected -0.017), n=60, MC p=0.449
+- ER_resid_stratum2: I=-0.055 (expected -0.017), n=60, MC p=0.623
+
+### Winter_2022-2023
+- ER_raw: I=0.144 (expected -0.013), n=79, MC p=0.024
+- ER_resid_stratum2: I=0.180 (expected -0.013), n=79, MC p=0.015
+
+### Winter_2023-2024
+- ER_raw: I=0.085 (expected -0.011), n=95, MC p=0.103
+- ER_resid_stratum2: I=0.091 (expected -0.011), n=95, MC p=0.098
+
+### Winter_2024-2025
+- ER_raw: I=0.145 (expected -0.014), n=70, MC p=0.033
+- ER_resid_stratum2: I=0.118 (expected -0.014), n=70, MC p=0.046
+
+### pooled
+- ER_raw: I=0.253 (expected -0.011), n=95, MC p=0.001
+- ER_resid_stratum2: I=0.202 (expected -0.011), n=95, MC p=0.008
 
 Detection model comparison: `02_ds_model_compare_pooled_detection.csv`; year ESW: `02_ds_esw_by_year.csv`.
 Grassland-vs-Agri density per year: `02_density_grassland_agri_<season>.csv` / `02_density_grassland_agri_all.csv`.
+Pooled ER GLMM: `02_er_glmm_model_compare.csv`, `02_er_glmm_coefs.csv`.
+Moran's I (ER ~ stratum2): `02_er_moran.csv`.

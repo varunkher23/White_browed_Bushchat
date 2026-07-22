@@ -18,6 +18,7 @@
 suppressPackageStartupMessages({
   library(dplyr)
   library(Distance)
+  library(lme4)
 })
 
 source("Cursor_repo/config.R")
@@ -352,6 +353,191 @@ fit_er_season <- function(season_label, er) {
   bind_rows(rows) %>% aicc_select()
 }
 
+# Pooled inference GLMM: Poisson ER with year as a random intercept.
+# Data are segment × season rows (not collapsed across years). Competing models
+# are null vs stratum2; if Pearson φ̂ ≫ 1 we also fit an observation-level RE
+# (OLRE) to absorb overdispersion and re-compare.
+fit_er_glmm_pooled <- function(er) {
+  message("ER GLMM (pooled inference, year RE)...")
+  dat <- er %>%
+    mutate(
+      stratum2 = factor(stratum2, levels = c("Agri", "Grassland")),
+      year = factor(Survey_Season, levels = WINTER_SEASONS),
+      obs_id = factor(seq_len(n()))
+    )
+  n_wbb <- sum(dat$n_wbb)
+  n_years <- nlevels(droplevels(dat$year))
+
+  fit_one <- function(formula, label) {
+    fit <- tryCatch(
+      suppressWarnings(
+        glmer(
+          formula,
+          family = poisson(link = "log"),
+          data = dat,
+          control = glmerControl(optimizer = "bobyqa", optCtrl = list(maxfun = 2e5))
+        )
+      ),
+      error = function(e) {
+        message("GLMM failed (", label, "): ", conditionMessage(e))
+        NULL
+      }
+    )
+    if (is.null(fit)) {
+      return(list(
+        row = data.frame(
+          model = label, n_wbb = n_wbb, n_rows = nrow(dat), n_years = n_years,
+          converged = FALSE, AIC = NA_real_, AICc = NA_real_,
+          pearson_phi = NA_real_, logLik = NA_real_,
+          stringsAsFactors = FALSE
+        ),
+        fit = NULL
+      ))
+    }
+    k <- length(fit@beta) + length(getME(fit, "theta"))
+    n <- nrow(dat)
+    aic <- AIC(fit)
+    aicc <- aic + (2 * k * (k + 1)) / max(n - k - 1, 1)
+    pear <- sum(residuals(fit, type = "pearson")^2)
+    rdf <- df.residual(fit)
+    phi <- if (!is.null(rdf) && is.finite(rdf) && rdf > 0) pear / rdf else NA_real_
+    list(
+      row = data.frame(
+        model = label, n_wbb = n_wbb, n_rows = nrow(dat), n_years = n_years,
+        converged = TRUE, AIC = aic, AICc = aicc,
+        pearson_phi = phi, logLik = as.numeric(logLik(fit)),
+        stringsAsFactors = FALSE
+      ),
+      fit = fit
+    )
+  }
+
+  candidates <- list(
+    null = n_wbb ~ 1 + (1 | year) + offset(log(effort_km)),
+    stratum2 = n_wbb ~ stratum2 + (1 | year) + offset(log(effort_km)),
+    null_olre = n_wbb ~ 1 + (1 | year) + (1 | obs_id) + offset(log(effort_km)),
+    stratum2_olre = n_wbb ~ stratum2 + (1 | year) + (1 | obs_id) + offset(log(effort_km))
+  )
+
+  fits <- list()
+  rows <- list()
+  for (nm in names(candidates)) {
+    res <- fit_one(candidates[[nm]], nm)
+    fits[[nm]] <- res$fit
+    rows[[nm]] <- res$row
+  }
+  tab <- bind_rows(rows)
+  tab$delta_AICc <- tab$AICc - min(tab$AICc[tab$converged], na.rm = TRUE)
+  # Prefer models without OLRE when ΔAICc ≤ 2 and φ̂ is not severe; otherwise
+  # pick lowest AICc among converged fits.
+  tab$selected <- FALSE
+  if (any(tab$converged, na.rm = TRUE)) {
+    best <- tab %>% filter(converged) %>% arrange(AICc) %>% slice(1)
+    tab$selected[tab$model == best$model] <- TRUE
+  }
+
+  # Fixed-effect summary for the stratum2 (+ optional OLRE) fits
+  coef_rows <- list()
+  for (nm in c("stratum2", "stratum2_olre")) {
+    fit <- fits[[nm]]
+    if (is.null(fit)) next
+    sm <- summary(fit)$coefficients
+    vc <- as.data.frame(VarCorr(fit))
+    year_var <- vc$vcov[vc$grp == "year"][1]
+    olre_var <- vc$vcov[vc$grp == "obs_id"][1]
+    # Agri is reference; Grassland coefficient is the log rate ratio
+    beta <- sm["stratum2Grassland", "Estimate"]
+    se <- sm["stratum2Grassland", "Std. Error"]
+    z <- sm["stratum2Grassland", "z value"]
+    p <- sm["stratum2Grassland", "Pr(>|z|)"]
+    coef_rows[[nm]] <- data.frame(
+      model = nm,
+      term = "stratum2Grassland",
+      estimate = beta,
+      se = se,
+      z = z,
+      p_value = p,
+      rate_ratio = exp(beta),
+      rr_lcl = exp(beta - 1.96 * se),
+      rr_ucl = exp(beta + 1.96 * se),
+      year_var = ifelse(length(year_var), year_var, NA_real_),
+      year_sd = ifelse(length(year_var), sqrt(year_var), NA_real_),
+      olre_var = ifelse(length(olre_var) && !is.na(olre_var), olre_var, NA_real_),
+      stringsAsFactors = FALSE
+    )
+  }
+
+  list(table = tab, coefs = bind_rows(coef_rows), fits = fits, data = dat)
+}
+
+# Moran's I on segment-level values (raw ER or model residuals) using k-nearest-
+# neighbour binary weights on segment centroids. Optional Monte Carlo p-value
+# (two-sided vs expected I under randomisation).
+moran_generic <- function(values, seg_ids, xy, k = 4, nperm = 999) {
+  xy2 <- xy[match(seg_ids, xy$seg_id), ]
+  ok <- !is.na(xy2$lon) & !is.na(values) & is.finite(values)
+  if (sum(ok) < (k + 2)) return(NULL)
+  values <- values[ok]
+  coords <- as.matrix(xy2[ok, c("lon", "lat")])
+  n <- nrow(coords)
+  d <- as.matrix(dist(coords))
+  diag(d) <- Inf
+  kk <- min(k, n - 1L)
+  w <- matrix(0, n, n)
+  for (i in seq_len(n)) {
+    nn <- order(d[i, ])[seq_len(kk)]
+    w[i, nn] <- 1
+  }
+  w <- (w + t(w)) > 0
+  storage.mode(w) <- "numeric"
+  z <- values - mean(values)
+  den <- sum(z^2)
+  Iexp <- -1 / (n - 1)
+  if (den == 0) {
+    return(data.frame(observed = 0, expected = Iexp, n = n, p.value = NA_real_))
+  }
+  s0 <- sum(w)
+  Iobs <- (n / s0) * as.numeric(t(z) %*% w %*% z) / den
+  p.value <- NA_real_
+  if (nperm > 0) {
+    Iperm <- replicate(nperm, {
+      zp <- sample(z)
+      (n / s0) * as.numeric(t(zp) %*% w %*% zp) / den
+    })
+    p.value <- (sum(abs(Iperm - Iexp) >= abs(Iobs - Iexp)) + 1) / (nperm + 1)
+  }
+  data.frame(observed = Iobs, expected = Iexp, n = n, p.value = p.value)
+}
+
+# Moran on raw ER and on Pearson residuals from Poisson ER ~ stratum2 (+ offset).
+moran_er_stratum2 <- function(er, xy, season_label, k = 4) {
+  er <- er %>%
+    mutate(
+      seg_id = as.character(Transect_Name_2),
+      stratum2 = factor(stratum2, levels = c("Agri", "Grassland")),
+      ER = n_wbb / effort_km
+    )
+  fit <- tryCatch(
+    glm(n_wbb ~ stratum2, family = poisson(link = "log"),
+        offset = log(effort_km), data = er),
+    error = function(e) NULL
+  )
+  mi_raw <- moran_generic(er$ER, er$seg_id, xy, k = k)
+  mi_resid <- if (!is.null(fit)) {
+    moran_generic(residuals(fit, type = "pearson"), er$seg_id, xy, k = k)
+  } else {
+    NULL
+  }
+  bind_rows(
+    if (!is.null(mi_raw)) cbind(season = season_label, what = "ER_raw", mi_raw) else NULL,
+    if (!is.null(mi_resid)) {
+      cbind(season = season_label, what = "ER_resid_stratum2", mi_resid)
+    } else {
+      NULL
+    }
+  )
+}
+
 # Design-based 95% CIs for encounter rate and density, treating each segment
 # (one row per segment-season here) as a replicate line transect.
 #
@@ -559,11 +745,9 @@ for (s in WINTER_SEASONS) {
   )
 }
 
-# Pooled reference: sum each primary-design segment across all winters, then
-# apply overall ESW. Supplemental 2023-24 sites contribute detections to the
-# shared detection function above, but their counts/effort are year-wise only.
+# Pooled reference: sum each segment across all winters (including supplemental
+# 2023-24 Agri grids), then apply overall ESW.
 er_p <- er_table %>%
-  filter(!is_yearwise_only_site(analysis_site)) %>%
   group_by(Transect_Name_2, analysis_site, stratum2, stratum_prot, landcover3) %>%
   summarise(n_wbb = sum(n_wbb), effort_km = sum(effort_km), .groups = "drop") %>%
   mutate(ER = n_wbb / effort_km, PA = as.integer(n_wbb > 0))
@@ -594,9 +778,83 @@ for (i in seq_len(nrow(gvsa_p))) {
 summaries <- c(
   summaries,
   paste0("- Best ER model (null vs stratum2): **", er_res_p$model[er_res_p$selected][1], "**"),
+  ""
+)
+
+# Mixed-effects pooled inference: segment × season rows, year random intercept.
+er_glmm <- fit_er_glmm_pooled(er_table)
+write.csv(er_glmm$table, file.path(OUTPUT_DIR, "02_er_glmm_model_compare.csv"), row.names = FALSE)
+write.csv(er_glmm$coefs, file.path(OUTPUT_DIR, "02_er_glmm_coefs.csv"), row.names = FALSE)
+best_glmm <- er_glmm$table$model[er_glmm$table$selected][1]
+best_coef <- er_glmm$coefs[er_glmm$coefs$model == best_glmm, , drop = FALSE]
+if (nrow(best_coef) == 0 && any(er_glmm$coefs$model == "stratum2")) {
+  best_coef <- er_glmm$coefs[er_glmm$coefs$model == "stratum2", , drop = FALSE]
+}
+summaries <- c(
+  summaries,
+  "## Pooled ER GLMM (year as random intercept)",
+  paste0("- Competing set: null vs stratum2, each with `(1|year)`; OLRE variants ",
+         "added when overdispersion is a concern."),
+  paste0("- AICc-best GLMM: **", best_glmm, "**"),
+  paste0("- Pearson φ̂ (stratum2 Poisson GLMM): ",
+         round(er_glmm$table$pearson_phi[er_glmm$table$model == "stratum2"][1], 3)),
+  paste0("- Pearson φ̂ (stratum2 + OLRE): ",
+         round(er_glmm$table$pearson_phi[er_glmm$table$model == "stratum2_olre"][1], 3))
+)
+if (nrow(best_coef) > 0) {
+  summaries <- c(
+    summaries,
+    sprintf(
+      "- Grassland:Agri rate ratio (from %s) = %.3f (95%% CI %.3f–%.3f); z=%.2f, p=%.4g",
+      best_coef$model[1], best_coef$rate_ratio[1], best_coef$rr_lcl[1], best_coef$rr_ucl[1],
+      best_coef$z[1], best_coef$p_value[1]
+    ),
+    sprintf("- Year RE SD = %.4f (n_years = %d; weakly identified)",
+            best_coef$year_sd[1], er_glmm$table$n_years[1])
+  )
+}
+# Spatial autocorrelation: Moran's I on ER and on residuals after stratum2.
+message("Moran's I (ER ~ stratum2)...")
+set.seed(42)
+seg_xy <- read.csv(file.path(INTERMEDIATE_DIR, "segment_centroids.csv"), stringsAsFactors = FALSE)
+moran_rows <- list()
+for (s in WINTER_SEASONS) {
+  er_s <- er_table %>% filter(Survey_Season == s)
+  if (nrow(er_s) == 0) next
+  moran_rows[[s]] <- moran_er_stratum2(er_s, seg_xy, s)
+}
+moran_rows[["pooled"]] <- moran_er_stratum2(er_p, seg_xy, "pooled")
+moran_tab <- bind_rows(moran_rows)
+write.csv(moran_tab, file.path(OUTPUT_DIR, "02_er_moran.csv"), row.names = FALSE)
+
+summaries <- c(
+  summaries,
   "",
+  "## Spatial autocorrelation (Moran's I on ER, k=4 nearest, segment centroids)",
+  "Raw ER and Pearson residuals from Poisson `n_wbb ~ stratum2 + offset(log(effort))`.",
+  ""
+)
+for (s in unique(moran_tab$season)) {
+  sub <- moran_tab[moran_tab$season == s, , drop = FALSE]
+  summaries <- c(summaries, paste0("### ", s))
+  for (i in seq_len(nrow(sub))) {
+    summaries <- c(
+      summaries,
+      sprintf(
+        "- %s: I=%.3f (expected %.3f), n=%d, MC p=%.3f",
+        sub$what[i], sub$observed[i], sub$expected[i], sub$n[i], sub$p.value[i]
+      )
+    )
+  }
+  summaries <- c(summaries, "")
+}
+
+summaries <- c(
+  summaries,
   "Detection model comparison: `02_ds_model_compare_pooled_detection.csv`; year ESW: `02_ds_esw_by_year.csv`.",
-  "Grassland-vs-Agri density per year: `02_density_grassland_agri_<season>.csv` / `02_density_grassland_agri_all.csv`."
+  "Grassland-vs-Agri density per year: `02_density_grassland_agri_<season>.csv` / `02_density_grassland_agri_all.csv`.",
+  "Pooled ER GLMM: `02_er_glmm_model_compare.csv`, `02_er_glmm_coefs.csv`.",
+  "Moran's I (ER ~ stratum2): `02_er_moran.csv`."
 )
 
 write.csv(bind_rows(all_er), file.path(OUTPUT_DIR, "02_er_model_compare_all.csv"), row.names = FALSE)

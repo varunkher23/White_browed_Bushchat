@@ -23,8 +23,8 @@ source("Cursor_repo/config.R")
 ensure_dirs()
 
 occ_long <- read.csv(file.path(INTERMEDIATE_DIR, "occupancy_long.csv"), stringsAsFactors = FALSE) %>%
-  # Supplemental grids are approved for their year-wise season only, not the
-  # four-season dynamic occupancy analysis.
+  # Supplemental grids enter year-wise and pooled single-season analyses, but
+  # are omitted from four-season dynamic occupancy (surveyed in one winter only).
   filter(!is_yearwise_only_site(analysis_site))
 
 # --- Build the 3-D detection array y[site, season, visit] --------------------
@@ -275,6 +275,103 @@ if (!is.null(fit)) {
       ""
     )
   }
+
+  # ---- Posterior checks: R-hat + Freeman-Tukey / chi-squared PPC ------------
+  # For tPGOcc, ppcOcc returns fit.y / fit.y.rep as MCMC × primary-period
+  # matrices; Bayesian p ≈ 0.5 indicates adequate fit (near 0 or 1 = lack of fit).
+  rhat_rows <- list()
+  if (!is.null(fit$rhat)) {
+    if (!is.null(fit$rhat$beta)) {
+      bn <- colnames(fit$beta.samples)
+      if (is.null(bn)) bn <- paste0("beta", seq_along(fit$rhat$beta))
+      rhat_rows[[length(rhat_rows) + 1]] <- data.frame(
+        parameter = bn, group = "beta", rhat = as.numeric(fit$rhat$beta),
+        stringsAsFactors = FALSE
+      )
+    }
+    if (!is.null(fit$rhat$alpha)) {
+      an <- names(fit$rhat$alpha)
+      if (is.null(an)) an <- paste0("alpha", seq_along(fit$rhat$alpha))
+      rhat_rows[[length(rhat_rows) + 1]] <- data.frame(
+        parameter = an, group = "alpha", rhat = as.numeric(fit$rhat$alpha),
+        stringsAsFactors = FALSE
+      )
+    }
+  }
+  rhat_tab <- if (length(rhat_rows)) bind_rows(rhat_rows) else data.frame()
+  if (nrow(rhat_tab) > 0) {
+    rhat_tab$ok_le_1.1 <- rhat_tab$rhat <= 1.1
+    write.csv(rhat_tab, file.path(OUTPUT_DIR, "04_persistence_rhat.csv"), row.names = FALSE)
+  }
+
+  ppc_one <- function(fit, fit.stat) {
+    ppc <- tryCatch(
+      ppcOcc(fit, fit.stat = fit.stat, group = 1),
+      error = function(e) {
+        message("PPC (", fit.stat, ") failed: ", conditionMessage(e))
+        NULL
+      }
+    )
+    if (is.null(ppc)) return(NULL)
+    # Overall: mean over all MCMC × season cells (matches summary "all combined")
+    overall_p <- mean(ppc$fit.y.rep >= ppc$fit.y, na.rm = TRUE)
+    season_p <- colMeans(ppc$fit.y.rep >= ppc$fit.y, na.rm = TRUE)
+    n_seasons <- length(season_p)
+    season_labs <- if (n_seasons == length(WINTER_SEASONS)) {
+      WINTER_SEASONS
+    } else {
+      paste0("t", seq_len(n_seasons))
+    }
+    bind_rows(
+      data.frame(
+        fit_stat = fit.stat, scope = "all_seasons", season = NA_character_,
+        bayes_p = overall_p, stringsAsFactors = FALSE
+      ),
+      data.frame(
+        fit_stat = fit.stat, scope = "season", season = season_labs,
+        bayes_p = as.numeric(season_p), stringsAsFactors = FALSE
+      )
+    )
+  }
+
+  message("Posterior predictive checks (site-grouped)...")
+  ppc_tab <- bind_rows(
+    ppc_one(fit, "freeman-tukey"),
+    ppc_one(fit, "chi-squared")
+  )
+  if (nrow(ppc_tab) > 0) {
+    write.csv(ppc_tab, file.path(OUTPUT_DIR, "04_persistence_ppc.csv"), row.names = FALSE)
+  }
+
+  ft_all <- ppc_tab$bayes_p[ppc_tab$fit_stat == "freeman-tukey" & ppc_tab$scope == "all_seasons"][1]
+  chi_all <- ppc_tab$bayes_p[ppc_tab$fit_stat == "chi-squared" & ppc_tab$scope == "all_seasons"][1]
+  max_rhat <- if (nrow(rhat_tab) > 0) max(rhat_tab$rhat, na.rm = TRUE) else NA_real_
+  n_bad_rhat <- if (nrow(rhat_tab) > 0) sum(!rhat_tab$ok_le_1.1, na.rm = TRUE) else NA_integer_
+
+  persist_summary <- c(
+    persist_summary,
+    "## Posterior checks",
+    paste0("- Maximum R-hat: ", round(max_rhat, 3),
+           "; parameters > 1.1: ", n_bad_rhat),
+    paste0("- Freeman-Tukey PPC Bayesian p-value (site-grouped, all seasons): ",
+           round(ft_all, 3)),
+    paste0("- Chi-squared PPC Bayesian p-value (site-grouped, all seasons): ",
+           round(chi_all, 3))
+  )
+  ft_seas <- ppc_tab[ppc_tab$fit_stat == "freeman-tukey" & ppc_tab$scope == "season", , drop = FALSE]
+  if (nrow(ft_seas) > 0) {
+    persist_summary <- c(
+      persist_summary,
+      paste0("- Freeman-Tukey by winter: ",
+             paste0(ft_seas$season, "=", round(ft_seas$bayes_p, 3), collapse = "; "))
+    )
+  }
+  persist_summary <- c(
+    persist_summary,
+    "",
+    "PPC: `04_persistence_ppc.csv`; R-hat: `04_persistence_rhat.csv`."
+  )
+
   saveRDS(fit, file.path(INTERMEDIATE_DIR, "04_best_tPGOcc.rds"))
 }
 

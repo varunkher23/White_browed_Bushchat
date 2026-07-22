@@ -277,20 +277,24 @@ moran_psi <- function(fit, sites, xy) {
 # Mean psi by stratum2 level (Grassland vs Agri), with 95% CI, from the stratum2 fit.
 # Draw-level mean psi is averaged across sites within each stratum, then summarised
 # over posterior draws — always reported regardless of which model wins WAIC.
+# Returns a list: $summary (one row per stratum) and $draws (one row per MCMC draw
+# × stratum), used for violin / posterior-density figures.
 psi_by_stratum2 <- function(fit, sites, occ_covs) {
   if (is.null(fit) || is.null(fit$psi.samples)) return(NULL)
   s2 <- as.character(occ_covs$stratum2)
   names(s2) <- sites
   levels_present <- intersect(c("Grassland", "Agri"), unique(s2))
-  rows <- lapply(levels_present, function(lv) {
+  sum_rows <- list()
+  draw_rows <- list()
+  for (lv in levels_present) {
     idx <- which(s2 == lv)
-    if (length(idx) == 0) return(NULL)
+    if (length(idx) == 0) next
     draw_mean <- if (length(idx) == 1) {
-      fit$psi.samples[, idx]
+      as.numeric(fit$psi.samples[, idx])
     } else {
-      rowMeans(fit$psi.samples[, idx, drop = FALSE])
+      as.numeric(rowMeans(fit$psi.samples[, idx, drop = FALSE]))
     }
-    data.frame(
+    sum_rows[[lv]] <- data.frame(
       stratum2 = lv,
       n_sites = length(idx),
       psi_mean = mean(draw_mean),
@@ -298,12 +302,35 @@ psi_by_stratum2 <- function(fit, sites, occ_covs) {
       psi_ucl = as.numeric(quantile(draw_mean, 0.975)),
       stringsAsFactors = FALSE
     )
-  })
-  bind_rows(rows)
+    draw_rows[[lv]] <- data.frame(
+      stratum2 = lv,
+      draw = seq_along(draw_mean),
+      psi = draw_mean,
+      stringsAsFactors = FALSE
+    )
+  }
+  if (length(sum_rows) == 0) return(NULL)
+  list(summary = bind_rows(sum_rows), draws = bind_rows(draw_rows))
+}
+
+# Posterior contrast ψ_Grassland − ψ_Agri from the same stratum-mean draws.
+psi_contrast_draws <- function(draws) {
+  if (is.null(draws) || nrow(draws) == 0) return(NULL)
+  wide <- draws %>%
+    select(draw, stratum2, psi) %>%
+    tidyr::pivot_wider(names_from = stratum2, values_from = psi)
+  if (!all(c("Grassland", "Agri") %in% names(wide))) return(NULL)
+  data.frame(
+    draw = wide$draw,
+    delta_psi = wide$Grassland - wide$Agri,
+    stringsAsFactors = FALSE
+  )
 }
 
 all_tabs <- list()
 all_gvsa <- list()
+all_draws <- list()
+all_contrast <- list()
 all_rhats <- list()
 all_summaries <- c(
   "# Occupancy year-wise + pooled",
@@ -338,10 +365,24 @@ for (s in WINTER_SEASONS) {
            "; parameters > 1.1: ", best_row$n_rhat_over_1.1[1])
   )
 
-  gvsa <- psi_by_stratum2(res$fits[["stratum2"]], rownames(res$y), res$occ_covs)
-  if (!is.null(gvsa) && nrow(gvsa) > 0) {
+  gvsa_list <- psi_by_stratum2(res$fits[["stratum2"]], rownames(res$y), res$occ_covs)
+  if (!is.null(gvsa_list) && nrow(gvsa_list$summary) > 0) {
+    gvsa <- gvsa_list$summary
     gvsa$season <- s
     all_gvsa[[s]] <- gvsa
+    draws <- gvsa_list$draws
+    draws$season <- s
+    all_draws[[s]] <- draws
+    contrast <- psi_contrast_draws(draws)
+    if (!is.null(contrast)) {
+      contrast$season <- s
+      contrast$p_grass_gt_agri <- mean(contrast$delta_psi > 0)
+      all_contrast[[s]] <- contrast
+      all_summaries <- c(
+        all_summaries,
+        sprintf("- P(ψ_Grassland > ψ_Agri | data) = %.3f", contrast$p_grass_gt_agri[1])
+      )
+    }
     write.csv(gvsa, file.path(OUTPUT_DIR, paste0("01_occ_psi_grassland_agri_", s, ".csv")), row.names = FALSE)
     for (i in seq_len(nrow(gvsa))) {
       all_summaries <- c(
@@ -379,11 +420,10 @@ for (s in WINTER_SEASONS) {
 # --- Pooled fit --------------------------------------------------------------
 # Robustness reference: treat every survey across all winters as a visit to the
 # site (renumber visits 1..N per site so seasons stack into one long history).
-# Season-specific supplemental sites are excluded so this pooled result retains
-# the original primary sampling frame.
+# Includes season-specific supplemental Agri grids (they appear only in the
+# winters they were surveyed; other winters stay NA for those sites).
 message("Occupancy: pooled")
 pooled <- occ_long %>%
-  filter(!is_yearwise_only_site(analysis_site)) %>%
   arrange(analysis_site, Survey_Season, visit) %>%
   group_by(analysis_site) %>%
   mutate(visit = row_number()) %>%
@@ -396,7 +436,7 @@ write.csv(res_p$rhat, file.path(OUTPUT_DIR, "01_occ_rhat_pooled.csv"), row.names
 best_p <- res_p$table$model[res_p$table$selected][1]
 best_p_row <- res_p$table[res_p$table$selected, , drop = FALSE]
 
-gvsa_p <- psi_by_stratum2(res_p$fits[["stratum2"]], rownames(res_p$y), res_p$occ_covs)
+gvsa_p_list <- psi_by_stratum2(res_p$fits[["stratum2"]], rownames(res_p$y), res_p$occ_covs)
 all_summaries <- c(
   all_summaries,
   "## pooled",
@@ -407,9 +447,23 @@ all_summaries <- c(
   paste0("- Maximum R-hat: ", round(best_p_row$max_rhat[1], 3),
          "; parameters > 1.1: ", best_p_row$n_rhat_over_1.1[1])
 )
-if (!is.null(gvsa_p) && nrow(gvsa_p) > 0) {
+if (!is.null(gvsa_p_list) && nrow(gvsa_p_list$summary) > 0) {
+  gvsa_p <- gvsa_p_list$summary
   gvsa_p$season <- "pooled"
   all_gvsa[["pooled"]] <- gvsa_p
+  draws_p <- gvsa_p_list$draws
+  draws_p$season <- "pooled"
+  all_draws[["pooled"]] <- draws_p
+  contrast_p <- psi_contrast_draws(draws_p)
+  if (!is.null(contrast_p)) {
+    contrast_p$season <- "pooled"
+    contrast_p$p_grass_gt_agri <- mean(contrast_p$delta_psi > 0)
+    all_contrast[["pooled"]] <- contrast_p
+    all_summaries <- c(
+      all_summaries,
+      sprintf("- P(ψ_Grassland > ψ_Agri | data) = %.3f", contrast_p$p_grass_gt_agri[1])
+    )
+  }
   write.csv(gvsa_p, file.path(OUTPUT_DIR, "01_occ_psi_grassland_agri_pooled.csv"), row.names = FALSE)
   for (i in seq_len(nrow(gvsa_p))) {
     all_summaries <- c(
@@ -427,6 +481,22 @@ all_summaries <- c(
 
 write.csv(bind_rows(all_tabs), file.path(OUTPUT_DIR, "01_occ_model_compare_all.csv"), row.names = FALSE)
 write.csv(bind_rows(all_gvsa), file.path(OUTPUT_DIR, "01_occ_psi_grassland_agri_all.csv"), row.names = FALSE)
+write.csv(bind_rows(all_draws), file.path(OUTPUT_DIR, "01_occ_psi_draws_grassland_agri.csv"), row.names = FALSE)
+# Contrast summary (one row per season) for quick reporting; full draws kept too.
+contrast_all <- bind_rows(all_contrast)
+write.csv(contrast_all, file.path(OUTPUT_DIR, "01_occ_psi_contrast_draws.csv"), row.names = FALSE)
+if (nrow(contrast_all) > 0) {
+  contrast_sum <- contrast_all %>%
+    group_by(season) %>%
+    summarise(
+      delta_mean = mean(delta_psi),
+      delta_lcl = as.numeric(quantile(delta_psi, 0.025)),
+      delta_ucl = as.numeric(quantile(delta_psi, 0.975)),
+      p_grass_gt_agri = mean(delta_psi > 0),
+      .groups = "drop"
+    )
+  write.csv(contrast_sum, file.path(OUTPUT_DIR, "01_occ_psi_contrast_summary.csv"), row.names = FALSE)
+}
 write.csv(bind_rows(all_rhats), file.path(OUTPUT_DIR, "01_occ_rhat_all.csv"), row.names = FALSE)
 writeLines(all_summaries, file.path(OUTPUT_DIR, "01_occupancy_summary.md"))
 message("Occupancy done.")

@@ -15,3 +15,11 @@
 - [Agri] colonization_from_z: 0.531 (0.312–0.9), n_sites=8
 - [Agri] extinction_from_z: 0.612 (0.2–1), n_sites=8
 
+## Posterior checks
+- Maximum R-hat: 1.008; parameters > 1.1: 0
+- Freeman-Tukey PPC Bayesian p-value (site-grouped, all seasons): 0.435
+- Chi-squared PPC Bayesian p-value (site-grouped, all seasons): 0.409
+- Freeman-Tukey by winter: Winter_2021-2022=0.425; Winter_2022-2023=0.135; Winter_2023-2024=0.503; Winter_2024-2025=0.676
+- Chi-squared by winter: Winter_2021-2022=0.284; Winter_2022-2023=0.083; Winter_2023-2024=0.628; Winter_2024-2025=0.642
+
+PPC: `04_persistence_ppc.csv`; R-hat: `04_persistence_rhat.csv`.

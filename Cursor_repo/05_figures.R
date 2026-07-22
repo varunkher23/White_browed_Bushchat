@@ -88,6 +88,72 @@ p_occ <- ggplot(psi, aes(x = season_f, y = psi_mean, colour = stratum2)) +
 
 save_fig(p_occ, "01_occupancy_grassland_agri.png", w = 8, h = 4.5)
 
+# Posterior violin of stratum-mean ψ (full MCMC draws from the stratum2 fit).
+# Complements the mean±CrI plot by showing skew and overlap between strata.
+psi_draws <- read.csv(file.path(OUTPUT_DIR, "01_occ_psi_draws_grassland_agri.csv"),
+                      stringsAsFactors = FALSE) %>%
+  mutate(
+    season_f = season_lab(season),
+    stratum2 = factor(stratum2, levels = c("Grassland", "Agri"))
+  )
+
+p_occ_violin <- ggplot(psi_draws, aes(x = season_f, y = psi, fill = stratum2)) +
+  geom_hline(yintercept = 0.5, linetype = "dotted", colour = "grey70") +
+  geom_violin(
+    position = position_dodge(width = 0.7),
+    width = 0.65, alpha = 0.85, colour = "grey25", linewidth = 0.3,
+    scale = "width", trim = TRUE
+  ) +
+  stat_summary(
+    fun = mean, geom = "point",
+    position = position_dodge(width = 0.7),
+    size = 1.6, colour = "grey15"
+  ) +
+  scale_fill_manual(values = stratum_cols) +
+  scale_y_continuous(limits = c(0, 1), breaks = seq(0, 1, 0.25),
+                     labels = percent_format(accuracy = 1)) +
+  labs(
+    title = "Occupancy posterior distributions (ψ)",
+    subtitle = "Violin of stratum-mean ψ MCMC draws from the stratum2 PGOcc fit; points = posterior mean",
+    x = NULL, y = "ψ"
+  ) +
+  theme_wbb()
+
+save_fig(p_occ_violin, "01_occupancy_posterior_violin.png", w = 8.5, h = 4.8)
+
+# Posterior of the Grassland − Agri contrast; P(δ > 0) annotated per season.
+contrast <- read.csv(file.path(OUTPUT_DIR, "01_occ_psi_contrast_draws.csv"),
+                     stringsAsFactors = FALSE) %>%
+  mutate(season_f = season_lab(season))
+contrast_lab <- contrast %>%
+  group_by(season_f) %>%
+  summarise(
+    p = mean(delta_psi > 0),
+    y = max(delta_psi, na.rm = TRUE) + 0.05,
+    .groups = "drop"
+  ) %>%
+  mutate(label = sprintf("P(δ>0)=%.2f", p))
+
+p_occ_contrast <- ggplot(contrast, aes(x = delta_psi)) +
+  geom_vline(xintercept = 0, linetype = "dashed", colour = "grey50", linewidth = 0.6) +
+  geom_density(fill = "#546E7A", colour = NA, alpha = 0.55) +
+  geom_text(
+    data = contrast_lab, aes(x = Inf, y = Inf, label = label),
+    hjust = 1.05, vjust = 1.4, size = 3.1, colour = "grey25", inherit.aes = FALSE
+  ) +
+  facet_wrap(~ season_f, nrow = 1, scales = "free_y") +
+  scale_x_continuous(limits = c(-1, 1), breaks = c(-0.5, 0, 0.5)) +
+  labs(
+    title = "Posterior contrast: ψ_Grassland − ψ_Agri",
+    subtitle = "Positive δ favours higher Grassland occupancy; dashed line at no difference",
+    x = expression(delta ~ "=" ~ psi[Grassland] - psi[Agri]),
+    y = "Posterior density"
+  ) +
+  theme_wbb() +
+  theme(legend.position = "none")
+
+save_fig(p_occ_contrast, "01_occupancy_posterior_contrast.png", w = 10, h = 3.8)
+
 # ---- 2) Density Grassland vs Agri by winter ---------------------------------
 
 dens <- read.csv(file.path(OUTPUT_DIR, "02_density_grassland_agri_all.csv"),
@@ -361,6 +427,8 @@ idx <- c(
   "|---|---|",
   "| `00_summary_grassland_agri.png` | Stacked panel: occupancy, density, persistence |",
   "| `01_occupancy_grassland_agri.png` | ψ ± 95% CrI by winter (Grassland vs Agri) |",
+  "| `01_occupancy_posterior_violin.png` | Violin of stratum-mean ψ posterior draws |",
+  "| `01_occupancy_posterior_contrast.png` | Posterior of ψ_Grassland − ψ_Agri by winter |",
   "| `02_density_grassland_agri.png` | Density bars by winter (Grassland vs Agri) |",
   "| `02_encounter_rate_grassland_agri.png` | Encounter rate bars by winter |",
   "| `02_detection_function.png` | Distance histogram + half-normal DF + ESW |",
