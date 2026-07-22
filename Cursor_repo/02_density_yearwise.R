@@ -92,6 +92,29 @@ extract_aic <- function(fit) {
   })
 }
 
+# Cramér-von Mises goodness-of-fit for a fitted detection function (Distance::gof_ds).
+# Returns W and p; values near p = 1 indicate the EDF tracks the fitted CDF well.
+# KS is skipped (plot=FALSE, ks=FALSE) so the check stays fast and deterministic.
+cvm_gof <- function(fit) {
+  if (is.null(fit)) {
+    return(data.frame(CvM_W = NA_real_, CvM_p = NA_real_))
+  }
+  gof <- tryCatch(
+    gof_ds(fit, plot = FALSE, ks = FALSE, chisq = FALSE),
+    error = function(e) {
+      message("CvM GOF failed: ", conditionMessage(e))
+      NULL
+    }
+  )
+  if (is.null(gof) || is.null(gof$dsgof$CvM)) {
+    return(data.frame(CvM_W = NA_real_, CvM_p = NA_real_))
+  }
+  data.frame(
+    CvM_W = as.numeric(gof$dsgof$CvM$W),
+    CvM_p = as.numeric(gof$dsgof$CvM$p)
+  )
+}
+
 # Overall detectability: average.p is the mean detection prob within the strip;
 # ESW (km) = average.p * truncation, i.e. the effective half-width the survey
 # behaves like under perfect detection.
@@ -228,8 +251,19 @@ for (nm in names(ds_formulas)) {
   )
 }
 ds_tab <- bind_rows(ds_rows) %>% aic_select_ds()
+
+# CvM GOF for every converged candidate (and the selected model in particular).
+cvm_rows <- lapply(names(ds_fits), function(nm) {
+  gof <- cvm_gof(ds_fits[[nm]])
+  data.frame(model = nm, CvM_W = gof$CvM_W, CvM_p = gof$CvM_p, stringsAsFactors = FALSE)
+})
+cvm_tab <- bind_rows(cvm_rows)
+ds_tab <- ds_tab %>%
+  left_join(cvm_tab, by = "model")
+
 write.csv(ds_tab, file.path(OUTPUT_DIR, "02_ds_model_compare_pooled_detection.csv"),
           row.names = FALSE)
+write.csv(cvm_tab, file.path(OUTPUT_DIR, "02_ds_gof_cvm.csv"), row.names = FALSE)
 
 best_ds <- ds_tab$model[ds_tab$selected][1]
 if (is.na(best_ds) || !length(best_ds)) {
@@ -249,10 +283,13 @@ p_cv_det <- tryCatch(p_sm$average.p.se / p_sm$average.p, error = function(e) NA_
 if (!is.finite(p_cv_det)) p_cv_det <- 0
 message("Detection probability CV(P_a) = ", round(p_cv_det, 4))
 
+best_cvm <- ds_tab[ds_tab$model == best_ds, , drop = FALSE]
 message(
   "Selected detection model: ", best_ds,
   " | overall average.p=", round(ov$average_p, 4),
-  " | overall ESW(km)=", round(ov$esw_km, 4)
+  " | overall ESW(km)=", round(ov$esw_km, 4),
+  " | CvM W=", round(best_cvm$CvM_W[1], 4),
+  " (p=", round(best_cvm$CvM_p[1], 3), ")"
 )
 print(esw_year)
 
@@ -264,6 +301,9 @@ write.csv(
     truncation_m = DISTANCE_TRUNC_M,
     overall_average_p = ov$average_p,
     overall_esw_km = ov$esw_km,
+    cv_det = p_cv_det,
+    CvM_W = best_cvm$CvM_W[1],
+    CvM_p = best_cvm$CvM_p[1],
     stringsAsFactors = FALSE
   ),
   file.path(OUTPUT_DIR, "02_ds_pooled_esw.csv"),
@@ -430,23 +470,43 @@ stratum_density <- function(season_label, er, esw_km) {
 summaries <- c(
   "# Density + encounter rate",
   "",
-  "Detection function: competing models on **pooled** detections (all winters combined) —",
-  "combinations of **year** and **Grassland vs Agri**; most parsimonious selected",
-  "(AIC; within 2 prefer simpler). ER competing set is **null vs stratum2** only.",
-  "Headline result is **Grassland vs Agri density, per winter + pooled**, using the",
-  "shared pooled ESW. Winter 2023-2024 is not skipped.",
+  "## Methods",
+  "",
+  "Density was estimated using distance sampling, which corrects encounter rates by",
+  "modelling a detection function that describes the decline in detection probability",
+  "with increasing perpendicular distance from the transect (Buckland et al., 2015).",
+  paste0("Perpendicular distances were right-truncated at ", DISTANCE_TRUNC_M, " m."),
+  "While detectability may vary with habitat, sample size was insufficient to support",
+  "separate detection functions by land cover; candidate half-normal detection functions",
+  "were therefore fitted to detections pooled across winters, with competing formulas",
+  "for an intercept-only model and models allowing detectability to vary with year",
+  "and/or grassland versus agriculture. Model selection used Akaike's Information",
+  "Criterion (AIC), preferring the simpler model when ΔAIC ≤ 2. Model fit was evaluated",
+  "with a Cramér–von Mises goodness-of-fit test on the selected detection function",
+  "(Buckland et al., 2015; Distance::gof_ds).",
+  "",
+  "Encounter rate was calculated as the number of individuals per kilometre of",
+  "transect effort (n/L), stratified by land cover (Grassland vs Agriculture).",
+  "Density within each stratum and year was obtained as D = n / (2 L · ESW).",
+  "Precision was estimated with the analytical delta method combining encounter-rate",
+  "and detection-probability uncertainty, CV(D)^2 = CV(n/L)^2 + CV(P_a)^2",
+  "(Buckland et al., 2015), using the Fewster et al. (2009) R2 estimator for",
+  "encounter-rate variance across segments and log-normal confidence intervals.",
+  "All analyses were conducted in the R package Distance (Miller et al., 2019).",
+  "",
+  "## Selected detection function",
   "",
   paste0("- Selected detection model: **", best_ds, "**"),
   paste0("- Pooled WBB individuals (distances): ", n_wbb_pooled),
   paste0("- Overall average.p = ", round(ov$average_p, 4),
          "; overall ESW = ", round(ov$esw_km, 4), " km"),
-  paste0("- Detection probability CV(P_a) = ", round(p_cv_det, 4),
-         " (from the fitted detection function)"),
+  paste0("- Detection probability CV(P_a) = ", round(p_cv_det, 4)),
+  paste0("- Cramér–von Mises GOF: W = ", round(best_cvm$CvM_W[1], 4),
+         " (p = ", round(best_cvm$CvM_p[1], 3), ")"),
   "",
-  "Density 95% CIs use the delta method combining encounter-rate and detection",
-  "uncertainty: CV(D)^2 = CV(n/L)^2 + CV(P_a)^2 (Buckland et al. 2015, sec. 6.2.1),",
-  "with log-normal bounds. Encounter-rate variance is the Fewster et al. (2009) R2",
-  "estimator across segments.",
+  "Headline result is **Grassland vs Agri density, per winter + pooled**, using the",
+  "shared pooled ESW. Winter 2023-2024 is not skipped. ER competing set (null vs",
+  "stratum2) is AICc-ranked only and does not alter the design-based ER/density values.",
   ""
 )
 

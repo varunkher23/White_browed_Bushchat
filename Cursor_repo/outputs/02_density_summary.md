@@ -1,20 +1,40 @@
 # Density + encounter rate
 
-Detection function: competing models on **pooled** detections (all winters combined) —
-combinations of **year** and **Grassland vs Agri**; most parsimonious selected
-(AIC; within 2 prefer simpler). ER competing set is **null vs stratum2** only.
-Headline result is **Grassland vs Agri density, per winter + pooled**, using the
-shared pooled ESW. Winter 2023-2024 is not skipped.
+## Methods
+
+Density was estimated using distance sampling, which corrects encounter rates by
+modelling a detection function that describes the decline in detection probability
+with increasing perpendicular distance from the transect (Buckland et al., 2015).
+Perpendicular distances were right-truncated at 100 m.
+While detectability may vary with habitat, sample size was insufficient to support
+separate detection functions by land cover; candidate half-normal detection functions
+were therefore fitted to detections pooled across winters, with competing formulas
+for an intercept-only model and models allowing detectability to vary with year
+and/or grassland versus agriculture. Model selection used Akaike's Information
+Criterion (AIC), preferring the simpler model when ΔAIC ≤ 2. Model fit was evaluated
+with a Cramér–von Mises goodness-of-fit test on the selected detection function
+(Buckland et al., 2015; Distance::gof_ds).
+
+Encounter rate was calculated as the number of individuals per kilometre of
+transect effort (n/L), stratified by land cover (Grassland vs Agriculture).
+Density within each stratum and year was obtained as D = n / (2 L · ESW).
+Precision was estimated with the analytical delta method combining encounter-rate
+and detection-probability uncertainty, CV(D)^2 = CV(n/L)^2 + CV(P_a)^2
+(Buckland et al., 2015), using the Fewster et al. (2009) R2 estimator for
+encounter-rate variance across segments and log-normal confidence intervals.
+All analyses were conducted in the R package Distance (Miller et al., 2019).
+
+## Selected detection function
 
 - Selected detection model: **null**
 - Pooled WBB individuals (distances): 75
 - Overall average.p = 0.4697; overall ESW = 0.047 km
-- Detection probability CV(P_a) = 0.0946 (from the fitted detection function)
+- Detection probability CV(P_a) = 0.0946
+- Cramér–von Mises GOF: W = 0.0478 (p = 0.89)
 
-Density 95% CIs use the delta method combining encounter-rate and detection
-uncertainty: CV(D)^2 = CV(n/L)^2 + CV(P_a)^2 (Buckland et al. 2015, sec. 6.2.1),
-with log-normal bounds. Encounter-rate variance is the Fewster et al. (2009) R2
-estimator across segments.
+Headline result is **Grassland vs Agri density, per winter + pooled**, using the
+shared pooled ESW. Winter 2023-2024 is not skipped. ER competing set (null vs
+stratum2) is AICc-ranked only and does not alter the design-based ER/density values.
 
 ## Winter_2021-2022
 - All strata: WBB individuals: 25; effort: 107.71 km; ER: 0.2321 /km; Density: 2.4708 /km2

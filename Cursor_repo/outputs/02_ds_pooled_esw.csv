@@ -1,2 +1,2 @@
-"detection_model","n_wbb_pooled","truncation_m","overall_average_p","overall_esw_km"
-"null",75,100,0.46970505795997,0.046970505795997
+"detection_model","n_wbb_pooled","truncation_m","overall_average_p","overall_esw_km","cv_det","CvM_W","CvM_p"
+"null",75,100,0.46970505795997,0.046970505795997,0.0945763032037925,0.0477956054494684,0.889530830936718
