@@ -1,24 +1,34 @@
-# Habitat drivers (Winter 2023-2024, segment level)
+# Habitat-strata association (pooled winters, year RE)
 
-- Segments with habitat + bird data: 66 (design: 63; adaptive-cluster: 3)
-- WBB-positive segments: 8
+- Rows (segment × year): 304; unique segments: 95; years: 4
+- WBB-positive rows: 49; total individuals: 77
 
-Grassland/Agri here (`field_stratum2`) is derived from the habitat form's own
-field-recorded dominant land cover, NOT the design `stratum2` used in 01/02/04,
-so adaptive-cluster segments (outside the design lists) can be classified too.
+Competing hypotheses (all models include `(1|year)`):
+- `null` — no stratum effect
+- `stratum2` — Agri vs Grassland
+- `stratum_prot` — AG vs PG vs OG
+- `landcover3` — CL / PG / RG / RL
 
-Competing set capped at <=2 predictor terms (only ~8 WBB-positive segments);
-treat results as exploratory / hypothesis-generating.
+Reference levels: stratum2 = Grassland; stratum_prot = OG; landcover3 = RG.
+Vegetation structure is not in the competing set (descriptive support only; see 03b).
+Year random-effect SD estimated at ~0 (singular fit) for all candidates — little
+among-year variance in PA/ER after the fixed stratum terms.
 
-## Presence/Absence
-- Best model: **disturb_field_stratum2** (AICc=43.48)
+### Sample sizes
+- stratum2: Grassland=174, Agri=130
+- stratum_prot: OG=137, PG=37, AG=130
+- landcover3: RG=93, PG=37, RL=44, CL=130
+- PA positives by stratum2: Grassland=35, Agri=14
 
-## Encounter rate (Poisson + effort offset)
-- Best model: **disturb_field_stratum2** (AICc=55.21)
+## Presence/Absence (binomial GLMM)
+- Best model: **landcover3** (AICc=255.17)
 
-## Spatial autocorrelation (Moran's I, k=4 nearest, segment centroids)
-- PA (raw): -0.015 (expected -0.015), n=66
-- PA residuals (best model, disturb_field_stratum2): -0.098 (expected -0.015), n=66
+## Encounter rate (Poisson GLMM + effort offset)
+- Best model: **landcover3** (AICc=365.48)
+
+## Spatial autocorrelation (Moran's I, k=4, segment centroids)
+- Mean PA across years: 0.197 (expected -0.011), n=95
+- PA residuals (best model, landcover3): 0.134 (expected -0.011), n=95
 
 Full candidate tables: `03_habitat_PA_models.csv`, `03_habitat_ER_models.csv`.
 Best-model coefficients: `03_habitat_PA_best_coefs.csv`, `03_habitat_ER_best_coefs.csv`.

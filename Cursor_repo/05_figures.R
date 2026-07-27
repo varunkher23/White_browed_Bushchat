@@ -322,7 +322,7 @@ p_hab <- ggplot(hab_pa, aes(x = delta_AICc, y = model, fill = selected)) +
   scale_x_continuous(expand = expansion(mult = c(0, 0.06))) +
   labs(
     title = "Habitat drivers — PA model comparison",
-    subtitle = "Winter 2023–2024 segments (design + adaptive); ΔAICc ≤ 2 dashed; ≤2-term set",
+    subtitle = "Pooled winters, binomial GLMM (1|year); null / stratum2 / stratum_prot / landcover3",
     x = "ΔAICc", y = NULL
   ) +
   theme_wbb() +
@@ -342,7 +342,7 @@ p_hab_er <- ggplot(hab_er, aes(x = delta_AICc, y = model, fill = selected)) +
   scale_x_continuous(expand = expansion(mult = c(0, 0.06))) +
   labs(
     title = "Habitat drivers — ER model comparison",
-    subtitle = "Poisson ER with effort offset; ΔAICc ≤ 2 dashed",
+    subtitle = "Pooled winters, Poisson GLMM (1|year) + effort offset; ΔAICc ≤ 2 dashed",
     x = "ΔAICc", y = NULL
   ) +
   theme_wbb() +

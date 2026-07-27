@@ -1,8 +1,5 @@
-"response","model","formula","n_terms","converged","AICc","delta_AICc","selected"
-"ER","disturb_field_stratum2","n_wbb ~ disturb_present + field_stratum2",2,TRUE,55.2091836628095,0,TRUE
-"ER","disturb_present","n_wbb ~ disturb_present",1,TRUE,57.5802371457016,2.37105348289212,FALSE
-"ER","understory_cover","n_wbb ~ understory_cover",1,TRUE,58.7101439262566,3.5009602634471,FALSE
-"ER","field_stratum2","n_wbb ~ field_stratum2",1,TRUE,59.2267367195962,4.01755305678675,FALSE
-"ER","tree_foliar_vol","n_wbb ~ tree_foliar_vol",1,TRUE,61.1883209799865,5.97913731717706,FALSE
-"ER","null","n_wbb ~ 1",0,TRUE,63.1254652822701,7.91628161946063,FALSE
-"ER","shrub_volume","n_wbb ~ shrub_volume",1,TRUE,64.0413401520724,8.8321564892629,FALSE
+"response","model","hypothesis","formula","n_terms","converged","AICc","delta_AICc","selected"
+"ER","landcover3","CL / PG / RG / RL","n_wbb ~ landcover3 + (1 | year) + offset(log(effort_km))",3,TRUE,365.483555410125,0,TRUE
+"ER","stratum2","Agri vs Grassland","n_wbb ~ stratum2 + (1 | year) + offset(log(effort_km))",1,TRUE,386.444968147052,20.9614127369276,FALSE
+"ER","stratum_prot","AG vs PG vs OG","n_wbb ~ stratum_prot + (1 | year) + offset(log(effort_km))",2,TRUE,387.505652645224,22.0220972350989,FALSE
+"ER","null","No stratum effect","n_wbb ~ 1 + (1 | year) + offset(log(effort_km))",0,TRUE,397.070130953241,31.586575543116,FALSE

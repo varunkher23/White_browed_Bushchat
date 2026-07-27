@@ -3,15 +3,13 @@
 # Same segment set as 03_habitat_association.R (design + adaptive-cluster segments).
 #
 # Expands vegetation covariates beyond 03's tree_foliar_vol/shrub_volume/understory_cover:
-#   tree_density, shrub_density, understory_richness, grass_cover_frac.
+#   tree_density, shrub_density, understory_volume, grass_cover_frac.
 # Uses PCA to reduce dimensionality "if required" (checked via correlation/VIF), then
 # fits a <=2-term competing model set (same AICc approach as 03) for PA and ER.
 #
-# Caveat on understory data: for quadrats recorded as species "None", the percent-cover
-# class appears to record BARE ground cover, not vegetation cover (height class is also
-# "0"). understory_richness and grass_cover_frac below therefore exclude "None" rows;
-# `understory_cover` (from 03) is left as originally defined (includes "None" rows) for
-# continuity with existing outputs.
+# understory_volume = height-class midpoint (cm) x percent-cover (class lower bound),
+# summed across height-class records within a plot. "None" rows have height class "0"
+# so contribute 0 to volume. grass_cover_frac excludes "None" rows (bare ground).
 
 suppressPackageStartupMessages({
   library(dplyr)
@@ -110,17 +108,40 @@ understory_raw <- read.csv(file.path(HABITAT_DIR, "branch-5__understory.csv"),
   mutate(
     species_clean = trimws(gsub('^"|"$', "", x28_species)),
     is_none = is.na(species_clean) | species_clean == "" | species_clean == "None",
+    # Height-class midpoint (cm); "0" = bare / no vegetation stature.
+    height_mid = case_when(
+      x31_hight_class == "0" ~ 0,
+      x31_hight_class == "1-20" ~ 10,
+      x31_hight_class == "21-40" ~ 30,
+      x31_hight_class == "41-60" ~ 50,
+      x31_hight_class == "61-80" ~ 70,
+      x31_hight_class == "81-100" ~ 90,
+      x31_hight_class == "101-120" ~ 110,
+      x31_hight_class == "121-140" ~ 130,
+      x31_hight_class == "141-160" ~ 150,
+      x31_hight_class == "161-180" ~ 170,
+      x31_hight_class == "181-200" ~ 190,
+      TRUE ~ NA_real_
+    ),
     cover_low = as.numeric(sub("-.*", "", x32_percent_cover_cla)),
     is_grass = !is_none & grepl(paste(GRASS_GENERA, collapse = "|"), species_clean, ignore.case = TRUE)
   )
 
+# Per height class within a plot: volume = height midpoint x summed percent cover;
+# then sum across height classes. Equivalent to sum(height_mid * cover) over rows.
 understory_plot <- understory_raw %>%
+  group_by(ec5_branch_owner_uuid, height_mid) %>%
+  summarise(
+    cover_sum = sum(cover_low, na.rm = TRUE),
+    veg_cover = sum(cover_low[!is_none], na.rm = TRUE),
+    grass_cover = sum(cover_low[is_grass], na.rm = TRUE),
+    .groups = "drop"
+  ) %>%
   group_by(ec5_branch_owner_uuid) %>%
   summarise(
-    understory_cover = mean(cover_low, na.rm = TRUE),
-    understory_richness = n_distinct(species_clean[!is_none]),
-    veg_cover_sum = sum(cover_low[!is_none], na.rm = TRUE),
-    grass_cover_sum = sum(cover_low[is_grass], na.rm = TRUE),
+    understory_volume = sum(height_mid * cover_sum, na.rm = TRUE),
+    veg_cover_sum = sum(veg_cover, na.rm = TRUE),
+    grass_cover_sum = sum(grass_cover, na.rm = TRUE),
     .groups = "drop"
   ) %>%
   mutate(
@@ -144,15 +165,14 @@ hab <- form %>%
     tree_density = ifelse(is.na(tree_density), 0, tree_density),
     shrub_volume = ifelse(is.na(shrub_volume), 0, shrub_volume),
     shrub_density = ifelse(is.na(shrub_density), 0, shrub_density),
-    understory_cover = ifelse(is.na(understory_cover), 0, understory_cover),
-    understory_richness = ifelse(is.na(understory_richness), 0, understory_richness),
+    understory_volume = ifelse(is.na(understory_volume), 0, understory_volume),
     grass_cover_frac = ifelse(is.na(grass_cover_frac), 0, grass_cover_frac),
     disturb_present = as.integer(!is.na(n_disturb_records) & n_disturb_records > 0)
   )
 
 # The six candidate vegetation-structure predictors carried into PCA / models.
 VEG_VARS <- c("tree_foliar_vol", "tree_density", "shrub_volume", "shrub_density",
-              "understory_richness", "grass_cover_frac")
+              "understory_volume", "grass_cover_frac")
 
 # Collapse plots to one row per segment (mean of each vegetation variable).
 hab_seg <- hab %>%
@@ -257,7 +277,7 @@ if (use_pca) {
     null = PA ~ 1,
     tree_foliar_vol = PA ~ tree_foliar_vol,
     shrub_volume = PA ~ shrub_volume,
-    understory_richness = PA ~ understory_richness,
+    understory_volume = PA ~ understory_volume,
     grass_cover_frac = PA ~ grass_cover_frac,
     grass_shrub = PA ~ grass_cover_frac + shrub_volume
   )
@@ -265,12 +285,12 @@ if (use_pca) {
     null = n_wbb ~ 1,
     tree_foliar_vol = n_wbb ~ tree_foliar_vol,
     shrub_volume = n_wbb ~ shrub_volume,
-    understory_richness = n_wbb ~ understory_richness,
+    understory_volume = n_wbb ~ understory_volume,
     grass_cover_frac = n_wbb ~ grass_cover_frac,
     grass_shrub = n_wbb ~ grass_cover_frac + shrub_volume
   )
   model_complexity <- c(null = 0, tree_foliar_vol = 1, shrub_volume = 1,
-                         understory_richness = 1, grass_cover_frac = 1, grass_shrub = 2)
+                         understory_volume = 1, grass_cover_frac = 1, grass_shrub = 2)
 }
 
 aicc <- function(fit) {
@@ -385,8 +405,9 @@ summ <- c(
   paste0("- ", pca_note),
   "",
   "Competing set capped at <=2 predictor terms; treat as exploratory / hypothesis-generating",
-  "given only ~8 WBB-positive segments. `grass_cover_frac` excludes 'None' quadrats (bare",
-  "ground, not vegetation).",
+  "given only ~8 WBB-positive segments. `understory_volume` = height-class midpoint x",
+  "percent-cover, summed across height classes; `grass_cover_frac` excludes 'None' quadrats",
+  "(bare ground, not vegetation).",
   "",
   "## Presence/Absence",
   paste0("- Best model: **", pa_best_name, "** (AICc=",
