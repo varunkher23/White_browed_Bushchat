@@ -1,0 +1,6 @@
+﻿x <- readRDS("BirdData_12.09.2025")
+x <- dplyr::ungroup(x)
+cols <- c("KEY","Site_Name","method","Transect_Name_2","Length","Season","Survey_Season")
+out <- as.data.frame(x[cols], stringsAsFactors = FALSE)
+write.csv(out, "Cursor_repo/outputs/_bird_effort_cols.csv", row.names = FALSE)
+cat("wrote", nrow(out), "\n")
