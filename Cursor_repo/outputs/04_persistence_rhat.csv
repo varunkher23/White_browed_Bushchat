@@ -1,4 +1,4 @@
 "parameter","group","rhat","ok_le_1.1"
-"(Intercept)","beta",1.00242788984504,TRUE
-"stratum2Grassland","beta",1.0080142242505,TRUE
-"Upper C.I.","alpha",1.00321471977776,TRUE
+"(Intercept)","beta",1.00417136580527,TRUE
+"stratum2Grassland","beta",1.0163017915464,TRUE
+"Upper C.I.","alpha",1.00826719983317,TRUE
