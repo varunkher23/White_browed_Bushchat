@@ -1,0 +1,3 @@
+"model","occ_formula","converged","AIC","nll","npar","delta_AIC","complexity","selected"
+"null","Initial occupancy ~ 1",TRUE,354.997370198884,173.498685099442,4,0,0,TRUE
+"stratum2","Initial occupancy ~ stratum2 (Grassland vs Agri)",TRUE,356.32488809434,173.16244404717,5,1.32751789545597,1,FALSE

@@ -1,0 +1,17 @@
+"group","season","quantity","mean"
+"all","Winter_2021-2022","occupancy_smoothed",0.648973471346919
+"all","Winter_2022-2023","occupancy_smoothed",0.603070783060536
+"all","Winter_2023-2024","occupancy_smoothed",0.603641510982918
+"all","Winter_2024-2025","occupancy_smoothed",0.63311489443759
+"all","Winter_2021-2022","occupancy_projected",0.648975647387841
+"all","Winter_2022-2023","occupancy_projected",0.63328924789773
+"all","Winter_2023-2024","occupancy_projected",0.62296677752332
+"all","Winter_2024-2025","occupancy_projected",0.61617405273662
+"Agri","Winter_2021-2022","occupancy_projected",0.466118870365046
+"Agri","Winter_2022-2023","occupancy_projected",0.51996734268691
+"Agri","Winter_2023-2024","occupancy_projected",0.552082238391359
+"Agri","Winter_2024-2025","occupancy_projected",0.571235363478045
+"Grassland","Winter_2021-2022","occupancy_projected",0.730363279309849
+"Grassland","Winter_2022-2023","occupancy_projected",0.677561073164951
+"Grassland","Winter_2023-2024","occupancy_projected",0.646070164134655
+"Grassland","Winter_2024-2025","occupancy_projected",0.627289180839506
