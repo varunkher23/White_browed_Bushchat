@@ -12,6 +12,8 @@ source("Cursor_repo/04_persistence.R")
 source("Cursor_repo/05_figures.R")
 ```
 
+Occupancy (`01`, `04`) is **unmarked** only (`occu` / `colext`).
+
 Or with Rscript:
 
 ```bash

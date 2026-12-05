@@ -1,10 +1,7 @@
-"group","interval","season","quantity","mean","lcl","ucl","n_sites"
-"all","pooled",NA,"persistence_from_z",0.717483045328323,0.545454545454545,0.895833333333333,21
-"all","pooled",NA,"colonization_from_z",0.572408203795954,0.363636363636364,0.875,21
-"all","pooled",NA,"extinction_from_z",0.282516954671677,0.104166666666667,0.454545454545455,21
-"Grassland","pooled",NA,"persistence_from_z",0.818263145394,0.652173913043478,1,13
-"Grassland","pooled",NA,"colonization_from_z",0.683058212698336,0.307692307692308,1,13
-"Grassland","pooled",NA,"extinction_from_z",0.181736854606,0,0.347826086956522,13
-"Agri","pooled",NA,"persistence_from_z",0.388807315777717,0,0.789473684210526,8
-"Agri","pooled",NA,"colonization_from_z",0.532407412494938,0.3125,0.888888888888889,8
-"Agri","pooled",NA,"extinction_from_z",0.611192684222283,0.210526315789474,1,8
+"group","quantity","mean","lcl","ucl","n_sites","interval","season","model"
+"Agri","persistence_from_z",0.00014903807819433,0,1,8,"pooled",NA,"stratum_turnover"
+"Grassland","persistence_from_z",0.924747651867152,0.521554728384384,0.992832999064868,13,"pooled",NA,"stratum_turnover"
+"Agri","colonization_from_z",0.541498172967458,0.189244672357843,0.85664216098561,8,"pooled",NA,"stratum_turnover"
+"Grassland","colonization_from_z",0.0813020854097134,0.00470736518795137,0.623478017346754,13,"pooled",NA,"stratum_turnover"
+"Agri","extinction_from_z",0.999850961921806,1.63345345863653e-41,1,8,"pooled",NA,"stratum_turnover"
+"Grassland","extinction_from_z",0.075252348132848,0.00716700093513151,0.478445271615616,13,"pooled",NA,"stratum_turnover"

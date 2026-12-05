@@ -61,13 +61,32 @@
 | Agri | Winter_2023-2024 | 0.552 | 0.367 (0.125–0.75) |
 | Agri | Winter_2024-2025 | 0.571 | 0.606 (0.375–0.875) |
 
+## Stratum-specific persistence (parametric)
+
+04b best turnover model by AIC: **both_stratum** (`psi~stratum2; gamma~stratum2; epsilon~stratum2`).
+04: post-hoc split of shared-parameter latent `z` (not a stratum-on-epsilon model).
+
+| Stratum | Quantity | 04b colext | 04 from z |
+|---|---|---|---|
+| Grassland | persistence | 0.925 (0.522–0.993) | 0.818 (0.652–1) |
+| Grassland | colonization | 0.081 (0.005–0.623) | 0.683 (0.308–1) |
+| Grassland | extinction | 0.075 (0.007–0.478) | 0.182 (0–0.348) |
+| Agri | persistence | 0 (0–1) | 0.389 (0–0.789) |
+| Agri | colonization | 0.541 (0.189–0.857) | 0.532 (0.312–0.889) |
+| Agri | extinction | 1 (0–1) | 0.611 (0.211–1) |
+
+Full unmarked stratum table (all turnover models): `04b_colext_persistence_by_stratum.csv`.
+Agri extinction often hits the probability boundary (~1) when epsilon ~ stratum2;
+SEs are huge — treat Agri persistence from those models as unstable.
+
 ## Notes
 
 - Same 21 sites and y array construction as `04_persistence.R`.
 - 04b reports parametric MLE persistence/colonisation; 04 reports z-derived rates
   (this spOccupancy build does not return phi/gamma/epsilon).
 - Stratum-specific turnover in 04 is a post-hoc split of shared-parameter z;
-  04b keeps gamma/epsilon shared (no stratum on turnover).
+  04b can put stratum2 on epsilon and/or gamma (see turnover models).
 
-Outputs: `04b_colext_model_compare.csv`, `04b_colext_initial_psi.csv`,
-`04b_colext_estimates.csv`, `04b_colext_occupancy_yearwise.csv`.
+Outputs: `04b_colext_model_compare.csv`, `04b_colext_model_compare_all.csv`,
+`04b_colext_initial_psi.csv`, `04b_colext_estimates.csv`,
+`04b_colext_occupancy_yearwise.csv`, `04b_colext_persistence_by_stratum.csv`.

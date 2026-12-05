@@ -1,3 +1,4 @@
-"model","occ_formula","converged","elpd","pD","WAIC","delta_WAIC","complexity","selected","waic_note"
-"stratum2","Initial occupancy ~ stratum2 (Grassland vs Agri)",TRUE,-174.372147290601,2.97243838076992,354.689171342741,0,1,TRUE,"competitive (delta <= 2)"
-"null","Initial occupancy ~ 1",TRUE,-176.332301732647,2.28243412138921,357.229471708072,2.54030036533101,0,FALSE,"not competitive"
+"model","AIC","delta_AIC","selected"
+"stratum_turnover",350.181731823253,0,TRUE
+"shared_null",354.997370198884,4.81563837563056,FALSE
+"shared_stratum",356.32488809434,6.14315627108653,FALSE

@@ -1,0 +1,6 @@
+"model","occ_formula","converged","AIC","nll","npar","delta_AIC"
+"both_stratum","psi~stratum2; gamma~stratum2; epsilon~stratum2",TRUE,350.181731823253,168.090865911627,7,0
+"eps_stratum","psi~stratum2; epsilon~stratum2; gamma~1",TRUE,352.124088126406,170.062044063203,6,1.94235630315274
+"null","psi~1; shared turnover",TRUE,354.997370198884,173.498685099442,4,4.81563837563056
+"stratum2","psi~stratum2; shared turnover",TRUE,356.32488809434,173.16244404717,5,6.14315627108653
+"gam_stratum","psi~stratum2; gamma~stratum2; epsilon~1",TRUE,356.80074145308,172.40037072654,6,6.61900962982628

@@ -53,11 +53,11 @@ WINTER_SEASONS <- c(                  # the four surveyed winters (primary perio
 
 DISTANCE_TRUNC_M <- 100  # right-truncation for distance sampling (m); drops the sparse >100 m tail (~3% of detections)
 
-# --- MCMC settings (spOccupancy PGOcc / tPGOcc) ------------------------------
-N_SAMPLES <- 5000   # posterior samples per chain (PGOcc)
-N_BURN <- 2000      # burn-in discarded per chain
-N_THIN <- 2         # thinning interval
-N_CHAINS <- 3       # independent chains (for convergence checks)
+# --- Legacy MCMC knobs (unused: occupancy is unmarked::occu / colext) --------
+N_SAMPLES <- 5000
+N_BURN <- 2000
+N_THIN <- 2
+N_CHAINS <- 3
 
 # =============================================================================
 # Site design (all IDs are PARENT grid IDs, e.g. "JSM34_31", i.e. the part of a
@@ -243,4 +243,73 @@ build_site_covariates <- function(grid_lc_lookup) {
 ensure_dirs <- function() {
   dir.create(INTERMEDIATE_DIR, showWarnings = FALSE, recursive = TRUE)
   dir.create(OUTPUT_DIR, showWarnings = FALSE, recursive = TRUE)
+}
+
+# --- Shared stats helpers (02 / 03 / 03b) -------------------------------------
+
+# AICc for glm or lme4::glmer. Optional k override.
+aicc <- function(fit, k = NULL) {
+  if (is.null(k)) {
+    k <- if (inherits(fit, "merMod")) {
+      length(fit@beta) + length(lme4::getME(fit, "theta"))
+    } else {
+      length(coef(fit))
+    }
+  }
+  n <- nobs(fit)
+  AIC(fit) + (2 * k * (k + 1)) / max(n - k - 1, 1)
+}
+
+# Mark selected model: lowest metric, but within delta prefer fewer terms.
+# tab needs columns: model, converged, and `metric_col`. Drops non-converged.
+select_parsimony <- function(tab, metric_col, complexity, delta = 2) {
+  keep <- !is.na(tab[[metric_col]]) & !is.na(tab$converged) & tab$converged
+  tab <- tab[keep, , drop = FALSE]
+  dname <- paste0("delta_", metric_col)
+  if (nrow(tab) == 0) {
+    tab[[dname]] <- numeric(0)
+    tab$selected <- logical(0)
+    return(tab)
+  }
+  tab <- tab[order(tab[[metric_col]]), , drop = FALSE]
+  tab[[dname]] <- tab[[metric_col]] - min(tab[[metric_col]])
+  cand <- tab[tab[[dname]] <= delta, , drop = FALSE]
+  cand$.c <- unname(complexity[cand$model])
+  best <- cand[order(cand$.c, cand[[metric_col]]), , drop = FALSE][1, ]
+  tab$selected <- tab$model == best$model
+  tab
+}
+
+# Moran's I with k-NN binary weights. nperm > 0 → Monte Carlo two-sided p.
+moran_knn <- function(values, seg_ids, xy, k = 4, nperm = 0) {
+  xy2 <- xy[match(seg_ids, xy$seg_id), ]
+  ok <- !is.na(xy2$lon) & !is.na(values) & is.finite(values)
+  if (sum(ok) < (k + 2)) return(NULL)
+  values <- values[ok]
+  coords <- as.matrix(xy2[ok, c("lon", "lat")])
+  n <- nrow(coords)
+  d <- as.matrix(dist(coords))
+  diag(d) <- Inf
+  kk <- min(k, n - 1L)
+  w <- matrix(0, n, n)
+  for (i in seq_len(n)) w[i, order(d[i, ])[seq_len(kk)]] <- 1
+  w <- (w + t(w)) > 0
+  storage.mode(w) <- "numeric"
+  z <- values - mean(values)
+  den <- sum(z^2)
+  Iexp <- -1 / (n - 1)
+  if (den == 0) {
+    return(data.frame(observed = 0, expected = Iexp, n = n, p.value = NA_real_))
+  }
+  s0 <- sum(w)
+  Iobs <- (n / s0) * as.numeric(t(z) %*% w %*% z) / den
+  p.value <- NA_real_
+  if (nperm > 0) {
+    Iperm <- replicate(nperm, {
+      zp <- sample(z)
+      (n / s0) * as.numeric(t(zp) %*% w %*% zp) / den
+    })
+    p.value <- (sum(abs(Iperm - Iexp) >= abs(Iobs - Iexp)) + 1) / (nperm + 1)
+  }
+  data.frame(observed = Iobs, expected = Iexp, n = n, p.value = p.value)
 }
