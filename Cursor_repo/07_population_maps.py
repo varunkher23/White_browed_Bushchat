@@ -48,8 +48,11 @@ OUT_PNG = FIG / "07_study_blocks_masks.png"
 
 WEB_MERCATOR, ANALYSIS_CRS = "EPSG:3857", "EPSG:32642"
 MASK_RES_M, DENSITY_RES_M, PAD_M = 60.0, 1000.0, 6000.0
-COL_INTENSIVE, COL_EXTENT = "#0B3D91", "#C2410C"
-COL_UNSUIT, COL_ENCLOSURE, COL_DNP = "#374151", "#15803D", "#7C3AED"
+COL_INTENSIVE = "#0B3D91"   # deep blue
+COL_EXTENT = "#6D28D9"      # violet — distinct from orange abundance
+COL_UNSUIT = "#374151"
+COL_ENCLOSURE = "#65A30D"   # lime-olive enclosures
+COL_DNP = "#14532D"         # dark green DNP
 
 
 def load_blocks(path: Path) -> gpd.GeoDataFrame:
@@ -196,12 +199,11 @@ def main() -> None:
     ax.set_ylim(extent[2], extent[3])
     add_basemap(ax)
 
-    cells.plot(ax=ax, column="N_hat", cmap="magma", vmin=0, vmax=vmax,
-               linewidth=0, edgecolor="none", alpha=0.9, zorder=3, legend=False)
+    cells.plot(ax=ax, column="N_hat", cmap="Oranges", vmin=0, vmax=vmax,
+               linewidth=0, edgecolor="none", alpha=0.88, zorder=3, legend=False)
     ax.imshow(unsuitable_rgba(unsuit_m), extent=extent, origin="upper",
               interpolation="nearest", zorder=4, aspect="equal")
-    enclosures.plot(ax=ax, facecolor=COL_ENCLOSURE, edgecolor="#14532D",
-                    linewidth=0.6, alpha=0.35, zorder=5)
+    enclosures.boundary.plot(ax=ax, color=COL_ENCLOSURE, linewidth=1.2, zorder=5)
     dnp.boundary.plot(ax=ax, color=COL_DNP, linewidth=1.8, linestyle="--", zorder=6)
     study.boundary.plot(ax=ax, color=COL_EXTENT, linewidth=1.8, zorder=7)
     intensive.boundary.plot(ax=ax, color=COL_INTENSIVE, linewidth=2.2, zorder=8)
@@ -220,7 +222,7 @@ def main() -> None:
                            border_pad=0.5, font_properties={"size": 8},
                            color="#222", box_color="white"))
 
-    sm = plt.cm.ScalarMappable(cmap="magma", norm=Normalize(0, vmax))
+    sm = plt.cm.ScalarMappable(cmap="Oranges", norm=Normalize(0, vmax))
     sm.set_array([])
     cbar = fig.colorbar(sm, ax=ax, fraction=0.035, pad=0.02, shrink=0.65)
     cbar.set_label(r"$\hat{N}$ (birds / km$^{2}$ cell)", fontsize=9)
@@ -231,7 +233,7 @@ def main() -> None:
                            label="Intensive Study Area"),
             mpatches.Patch(facecolor="none", edgecolor=COL_EXTENT, linewidth=1.8,
                            label="Study Extent"),
-            mpatches.Patch(facecolor=COL_ENCLOSURE, edgecolor="#14532D", alpha=0.45,
+            mpatches.Patch(facecolor="none", edgecolor=COL_ENCLOSURE, linewidth=1.2,
                            label="Enclosures"),
             mpatches.Patch(facecolor="none", edgecolor=COL_DNP, linewidth=1.8,
                            linestyle="--", label="Desert National Park"),
