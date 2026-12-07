@@ -1,0 +1,3 @@
+"season","model","n_wbb","converged","AIC","AICc","delta_AICc","selected"
+"pooled","habitat4",77,TRUE,223.570705959623,224.015150404067,0,TRUE
+"pooled","null",77,TRUE,259.838247947391,259.881258700079,35.866108296012,FALSE

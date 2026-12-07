@@ -2,3 +2,22 @@
 .Rhistory
 .RData
 .Ruserdata
+
+# Large / duplicate original GIS (use Cursor_repo/GIS_Layers instead)
+GIS_Layers/masks/
+GIS_Layers/strata/
+GIS_Layers/Study_blocks/
+GIS_Layers/Thar_500m_WGS84.*
+GIS_Layers/Jaisalmer_500m_WGS84.*
+GIS_Layers/grids_500m.zip
+GIS_Layers/gadm36_IND_2.*
+GIS_Layers/**/*.tif
+GIS_Layers/**/*.tif.aux.xml
+GIS_Layers/**/*.kmz
+GIS_Layers/**/*.kml
+
+# Local / bulky artefacts
+*.tmp
+*.log
+__pycache__/
+.ipynb_checkpoints/

@@ -24,7 +24,7 @@ get_sp_occupancy <- function(model_pred,sp){
   return(output)
 }
 
-grid = st_read("GIS_Layers/small_bird_grids.shp",crs= st_crs("WGS84"))%>%
+grid = st_read("Cursor_repo/GIS_Layers/small_bird_grids.gpkg", crs = st_crs("WGS84")) %>%
   rename(transect_name_2 = ID2)
 
 check_grid = function(location){

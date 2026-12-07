@@ -24,7 +24,7 @@ if (is.null(.cfg_dir) || !nzchar(.cfg_dir)) {
   # whether we're sitting at the project root or inside Cursor_repo/.
   if (file.exists("Cursor_repo/config.R")) {
     .cfg_dir <- normalizePath("Cursor_repo")
-  } else if (file.exists("config.R") && dir.exists("../GIS_Layers")) {
+  } else if (file.exists("config.R") && dir.exists("GIS_Layers")) {
     .cfg_dir <- normalizePath(".")
   } else {
     .cfg_dir <- normalizePath("Cursor_repo")
@@ -38,9 +38,33 @@ INTERMEDIATE_DIR <- file.path(CURSOR_DIR, "intermediates") # cached .rds/.csv be
 OUTPUT_DIR <- file.path(CURSOR_DIR, "outputs")             # tables, summaries, figures
 
 # --- Raw data sources --------------------------------------------------------
-BIRD_RDS <- file.path(PROJECT_ROOT, "BirdData_12.09.2025")          # long-format survey records (RDS)
-GRID_SHP <- file.path(PROJECT_ROOT, "GIS_Layers", "small_bird_grids.shp") # 500 m sampling grids
-HABITAT_DIR <- file.path(PROJECT_ROOT, "habitat_23-24")            # ODK/Epicollect habitat form exports
+BIRD_RDS <- file.path(PROJECT_ROOT, "BirdData_12.09.2025")
+# Compact GIS lives under Cursor_repo/ (clipped/compressed for GitHub)
+GIS_DIR <- file.path(CURSOR_DIR, "GIS_Layers")
+GRID_SHP <- file.path(GIS_DIR, "small_bird_grids.gpkg")
+HABITAT_DIR <- file.path(PROJECT_ROOT, "habitat_23-24")
+
+MASK_DIR <- file.path(GIS_DIR, "masks")
+MASK_TIFS <- c(
+  irrigated_ag = file.path(MASK_DIR, "irrigated_ag.tif"),
+  rocky = file.path(MASK_DIR, "rocky.tif"),
+  settlement = file.path(MASK_DIR, "settlement.tif"),
+  undulating = file.path(MASK_DIR, "undulating.tif"),
+  water = file.path(MASK_DIR, "water.tif")
+)
+KHARIF_AG_TIF <- file.path(GIS_DIR, "strata", "kharif_ag.tif")
+PROTECTED_GRASS_GJ <- file.path(GIS_DIR, "strata", "protected_grassland.geojson")
+PROTECTED_GRASSLAND_GJ <- PROTECTED_GRASS_GJ  # alias used by 08_density_grassland_subtypes.R
+REGENERATING_AGRI_GJ <- file.path(GIS_DIR, "strata", "regenerating_agri.geojson")
+ENCLOSURES_GPKG <- file.path(GIS_DIR, "strata", "enclosures.gpkg")
+DNP_GPKG <- file.path(GIS_DIR, "strata", "desert_national_park.gpkg")
+SAMPLED_BLOCKS_GJ <- file.path(GIS_DIR, "Study_blocks", "sampled_blocks.geojson")
+EXTRAPOLATION_BLOCKS_GJ <- file.path(GIS_DIR, "Study_blocks", "extrapolation_blocks.geojson")
+JAISALMER_500M_SHP <- file.path(GIS_DIR, "jaisalmer_500m_clip.gpkg")
+DENSITY_STRATUM_CSV <- file.path(OUTPUT_DIR, "02_density_grassland_agri_all.csv")
+DS_POOLED_ESW_CSV <- file.path(OUTPUT_DIR, "02_ds_pooled_esw.csv")
+HABITAT_SEGMENT_CSV <- file.path(INTERMEDIATE_DIR, "habitat_bird_segment.csv")
+POP_ANALYSIS_RES_M <- 30
 
 # --- Study definition --------------------------------------------------------
 SPECIES <- "Saxicola macrorhynchus"   # White-browed Bushchat (WBB), the focal species

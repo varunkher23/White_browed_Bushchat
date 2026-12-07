@@ -1,0 +1,3 @@
+"season","model","n_wbb","converged","AIC","AICc","delta_AICc","selected"
+"Winter_2023-2024","null",17,TRUE,98.3317088287368,98.3747195814249,0,TRUE
+"Winter_2023-2024","habitat4",17,TRUE,99.1898600058736,99.634304450318,1.2595848688931,FALSE
