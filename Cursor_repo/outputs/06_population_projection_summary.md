@@ -12,23 +12,23 @@ pooled densities drive the 500 m maps; year-wise densities are tabulated only.
 
 ## Sampled blocks
 
-- Suitable Grassland: 81.91 km²
-- Suitable Agri: 81.35 km²
-- Unsuitable (masked): 12.98 km²
-- N Grassland: 269.8 (172.9–421.1)
-- N Agri: 106.4 (59.6–190.0)
-- **N Total: 376.3 (232.5–611.1)**
+- Suitable Grassland: 81.84 km²
+- Suitable Agri: 81.58 km²
+- Unsuitable (masked): 12.82 km²
+- N Grassland: 269.6 (172.7–420.7)
+- N Agri: 106.7 (59.8–190.5)
+- **N Total: 376.3 (232.5–611.3)**
 - 500 m cells mapped: 818
 
 ## Extrapolation blocks
 
-- Suitable Grassland: 266.29 km²
-- Suitable Agri: 239.3 km²
-- Unsuitable (masked): 90.38 km²
-- N Grassland: 877.1 (562.0–1369.1)
-- N Agri: 313.1 (175.4–558.8)
-- **N Total: 1190.2 (737.4–1927.9)**
-- 500 m cells mapped: 2606
+- Suitable Grassland: 301.49 km²
+- Suitable Agri: 303.73 km²
+- Unsuitable (masked): 130.17 km²
+- N Grassland: 993.1 (636.3–1550.0)
+- N Agri: 397.4 (222.7–709.3)
+- **N Total: 1390.5 (858.9–2259.3)**
+- 500 m cells mapped: 3151
 
 ## Outputs
 

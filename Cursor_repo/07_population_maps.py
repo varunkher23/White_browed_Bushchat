@@ -47,7 +47,8 @@ MASK_TIFS = [
 OUT_PNG = FIG / "07_study_blocks_masks.png"
 
 WEB_MERCATOR, ANALYSIS_CRS = "EPSG:3857", "EPSG:32642"
-MASK_RES_M, DENSITY_RES_M, PAD_M = 60.0, 1000.0, 6000.0
+MASK_RES_M, DENSITY_RES_M, PAD_M = 30.0, 1000.0, 6000.0
+OUT_DPI = 600
 COL_INTENSIVE = "#0B3D91"   # deep blue
 COL_EXTENT = "#6D28D9"      # violet — distinct from orange abundance
 COL_UNSUIT = "#374151"
@@ -152,7 +153,7 @@ def add_basemap(ax) -> None:
         if src is None:
             continue
         try:
-            cx.add_basemap(ax, source=src, attribution=False, zoom=12, alpha=0.95)
+            cx.add_basemap(ax, source=src, attribution=False, zoom=13, alpha=0.95)
             return
         except Exception:
             continue
@@ -194,7 +195,7 @@ def main() -> None:
     study = outer_boundary(extrap).to_crs(WEB_MERCATOR)
     enclosures, dnp = load_vector(ENCLOSURES), load_vector(DNP)
 
-    fig, ax = plt.subplots(figsize=(9.8, 11.0), constrained_layout=True)
+    fig, ax = plt.subplots(figsize=(11.5, 13.0))
     ax.set_xlim(extent[0], extent[1])
     ax.set_ylim(extent[2], extent[3])
     add_basemap(ax)
@@ -203,49 +204,64 @@ def main() -> None:
                linewidth=0, edgecolor="none", alpha=0.88, zorder=3, legend=False)
     ax.imshow(unsuitable_rgba(unsuit_m), extent=extent, origin="upper",
               interpolation="nearest", zorder=4, aspect="equal")
-    enclosures.boundary.plot(ax=ax, color=COL_ENCLOSURE, linewidth=1.2, zorder=5)
-    dnp.boundary.plot(ax=ax, color=COL_DNP, linewidth=1.8, linestyle="--", zorder=6)
-    study.boundary.plot(ax=ax, color=COL_EXTENT, linewidth=1.8, zorder=7)
-    intensive.boundary.plot(ax=ax, color=COL_INTENSIVE, linewidth=2.2, zorder=8)
+    enclosures.boundary.plot(ax=ax, color=COL_ENCLOSURE, linewidth=1.3, zorder=5)
+    dnp.boundary.plot(ax=ax, color=COL_DNP, linewidth=2.0, linestyle="--", zorder=6)
+    study.boundary.plot(ax=ax, color=COL_EXTENT, linewidth=2.0, zorder=7)
+    intensive.boundary.plot(ax=ax, color=COL_INTENSIVE, linewidth=2.4, zorder=8)
 
     lonlat_ticks(ax)
     x0, x1 = ax.get_xlim()
     y0, y1 = ax.get_ylim()
     ax.annotate(
         "N",
-        xy=(x0 + 0.07 * (x1 - x0), y0 + 0.93 * (y1 - y0)),
-        xytext=(x0 + 0.07 * (x1 - x0), y0 + 0.86 * (y1 - y0)),
-        arrowprops=dict(arrowstyle="-|>", color="#222", lw=1.2),
-        ha="center", fontsize=9, fontweight="bold", zorder=10,
+        xy=(x0 + 0.06 * (x1 - x0), y0 + 0.94 * (y1 - y0)),
+        xytext=(x0 + 0.06 * (x1 - x0), y0 + 0.88 * (y1 - y0)),
+        arrowprops=dict(arrowstyle="-|>", color="#222", lw=1.3),
+        ha="center", fontsize=10, fontweight="bold", zorder=10,
     )
-    ax.add_artist(ScaleBar(1, location="lower left", box_alpha=0.85, pad=0.4,
-                           border_pad=0.5, font_properties={"size": 8},
-                           color="#222", box_color="white"))
+    ax.add_artist(ScaleBar(
+        1, location="lower left", box_alpha=0.9, pad=0.5, border_pad=0.6,
+        font_properties={"size": 9}, color="#222", box_color="white",
+    ))
 
     sm = plt.cm.ScalarMappable(cmap="Oranges", norm=Normalize(0, vmax))
     sm.set_array([])
-    cbar = fig.colorbar(sm, ax=ax, fraction=0.035, pad=0.02, shrink=0.65)
-    cbar.set_label(r"$\hat{N}$ (birds / km$^{2}$ cell)", fontsize=9)
+    # Colorbar alone on the right; keep it short so it stays clear of the layer legend
+    cbar = fig.colorbar(sm, ax=ax, fraction=0.028, pad=0.02, shrink=0.42, anchor=(0.0, 0.72))
+    cbar.set_label(r"$\hat{N}$ (birds / km$^{2}$ cell)", fontsize=10)
+    cbar.ax.tick_params(labelsize=9)
 
+    handles = [
+        mpatches.Patch(facecolor="none", edgecolor=COL_INTENSIVE, linewidth=2.2,
+                       label="Intensive Study Area"),
+        mpatches.Patch(facecolor="none", edgecolor=COL_EXTENT, linewidth=2.0,
+                       label="Study Extent"),
+        mpatches.Patch(facecolor="none", edgecolor=COL_ENCLOSURE, linewidth=1.3,
+                       label="Enclosures"),
+        mpatches.Patch(facecolor="none", edgecolor=COL_DNP, linewidth=2.0,
+                       linestyle="--", label="Desert National Park"),
+        mpatches.Patch(facecolor=COL_UNSUIT, edgecolor=COL_UNSUIT, alpha=0.7,
+                       label="Unsuitable (masks)"),
+    ]
+    # Place in empty lower-left map area (above scale bar), clear of study blocks
     ax.legend(
-        handles=[
-            mpatches.Patch(facecolor="none", edgecolor=COL_INTENSIVE, linewidth=2.2,
-                           label="Intensive Study Area"),
-            mpatches.Patch(facecolor="none", edgecolor=COL_EXTENT, linewidth=1.8,
-                           label="Study Extent"),
-            mpatches.Patch(facecolor="none", edgecolor=COL_ENCLOSURE, linewidth=1.2,
-                           label="Enclosures"),
-            mpatches.Patch(facecolor="none", edgecolor=COL_DNP, linewidth=1.8,
-                           linestyle="--", label="Desert National Park"),
-            mpatches.Patch(facecolor=COL_UNSUIT, edgecolor=COL_UNSUIT, alpha=0.7,
-                           label="Unsuitable (masks)"),
-        ],
-        loc="lower right", fontsize=8.5, frameon=True, fancybox=False,
-        framealpha=0.92, edgecolor="#ccc",
+        handles=handles,
+        loc="lower left",
+        bbox_to_anchor=(0.015, 0.07),
+        borderaxespad=0.0,
+        fontsize=9,
+        frameon=True,
+        fancybox=False,
+        framealpha=0.95,
+        edgecolor="#bbb",
+        title="Layers",
+        title_fontsize=9,
     )
-    fig.savefig(OUT_PNG, dpi=300, bbox_inches="tight", facecolor="white")
+    fig.subplots_adjust(left=0.08, right=0.90, top=0.97, bottom=0.06)
+    fig.savefig(OUT_PNG, dpi=OUT_DPI, bbox_inches="tight", facecolor="white",
+                pad_inches=0.2)
     plt.close(fig)
-    print(f"Wrote {OUT_PNG}")
+    print(f"Wrote {OUT_PNG} ({OUT_DPI} dpi)")
 
 
 if __name__ == "__main__":

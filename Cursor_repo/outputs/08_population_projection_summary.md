@@ -13,23 +13,23 @@ Suitable area after masks; priority PG > RG > CL > RL.
 
 ## Sampled blocks
 
-- PG: 15.43 km² → N=38.2 (19.7–73.8)
-- RG: 39.47 km² → N=190.6 (136.9–265.5)
-- RL (other grassland): 34.8 km² → N=15.4 (4.4–54.0)
-- CL (agri): 73.56 km² → N=96.2 (57.5–161.1)
-- Unsuitable: 12.98 km²
-- **N Total: 340.4 (218.5–554.4)**
+- PG: 15.44 km² → N=38.2 (19.7–73.9)
+- RG: 39.55 km² → N=191.0 (137.2–266.0)
+- RL (other grassland): 34.75 km² → N=15.4 (4.4–54.0)
+- CL (agri): 73.67 km² → N=96.4 (57.6–161.3)
+- Unsuitable: 12.82 km²
+- **N Total: 341.0 (218.9–555.2)**
 - 500 m cells: 818
 
 ## Extrapolation blocks
 
-- PG: 22.92 km² → N=56.7 (29.3–109.7)
-- RG: 57.48 km² → N=277.6 (199.4–386.6)
-- RL (other grassland): 200.1 km² → N=88.4 (25.1–310.7)
-- CL (agri): 225.09 km² → N=294.5 (176.0–492.8)
-- Unsuitable: 90.38 km²
-- **N Total: 717.2 (429.8–1299.8)**
-- 500 m cells: 2606
+- PG: 22.94 km² → N=56.7 (29.3–109.8)
+- RG: 58.12 km² → N=280.7 (201.6–390.9)
+- RL (other grassland): 234.82 km² → N=103.7 (29.5–364.6)
+- CL (agri): 289.33 km² → N=378.6 (226.2–633.5)
+- Unsuitable: 130.17 km²
+- **N Total: 819.8 (486.7–1498.8)**
+- 500 m cells: 3151
 
 ## Outputs
 
